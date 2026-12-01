@@ -287,8 +287,8 @@ export function renderParentView(container, guide, actions) {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Sync ${p.name}'s Music Quest Progress`,
-          text: `Open this link on your other device to merge ${p.name}'s Music Quest progress!`,
+          title: `Sync ${p.name}'s P'nina Quest Progress`,
+          text: `Open this link on your other device to merge ${p.name}'s P'nina Quest progress!`,
           url
         });
         return;

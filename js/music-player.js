@@ -337,9 +337,9 @@ class MusicPlayer {
     if (!('mediaSession' in navigator) || !this.track) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: this.track.pieceTitle || this.track.label || 'Music Quest',
+        title: this.track.pieceTitle || this.track.label || "P'nina Quest",
         artist: this.track.composer || '',
-        album: this.track.eraName || "P'nina's Music Quest",
+        album: this.track.eraName || "P'nina Quest",
         artwork: this.track.thumbnail_url
           ? [{ src: this.track.thumbnail_url, sizes: '480x360', type: 'image/jpeg' }]
           : []

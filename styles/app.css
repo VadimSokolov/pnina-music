@@ -1284,6 +1284,13 @@ img { max-width: 100%; display: block; }
   border-bottom: 1px solid var(--border);
   background: #fff;
 }
+.lesson-mini-dock.dock-hidden {
+  height: 0;
+  padding: 0;
+  border-bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 .music-deck {
   max-width: 720px;
   margin: 0 auto;

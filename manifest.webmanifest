@@ -1,6 +1,6 @@
 {
-  "name": "P'nina's Music Quest",
-  "short_name": "Music Quest",
+  "name": "P'nina Quest",
+  "short_name": "P'nina Quest",
   "description": "A playful Duolingo-style music adventure through Miss P'nina's musical eras — stories, Listen-For detective clues, quizzes, AI narration, and a musical passport for kids.",
   "start_url": "./index.html",
   "scope": "./",

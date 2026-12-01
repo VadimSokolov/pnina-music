@@ -455,7 +455,13 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     const bodySlot = overlay.querySelector('#lesson-body-scroll');
     const footerSlot = overlay.querySelector('#lesson-footer-slot');
 
-    if (musicDock) musicDock.classList.toggle('hidden', state.stage >= 3);
+    // Stage 0 (Story): put Concert Narrator ("Play Story") FIRST — hide music deck unless already playing!
+    // Stage 1 (Listen) & Stage 2 (Quiz): show persistent Music Player Deck seamlessly!
+    // Stage 3 (Rewards): hide both dock and step pills.
+    if (musicDock) {
+      const hideDock = state.stage >= 3 || (state.stage === 0 && !musicPlayer.isPlaying && !musicPlayer.isBuffering);
+      musicDock.classList.toggle('dock-hidden', hideDock);
+    }
 
     if (stepsSlot) {
       if (state.stage >= 3) {
@@ -495,6 +501,15 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
 
       bodyHtml = `
         <div class="lesson-stage">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <div>
+              <h2 style="font-size:21px;">${escapeHtml(piece.title)}</h2>
+              <div style="font-size:13px;font-weight:700;color:var(--text-muted);">
+                ${escapeHtml(piece.composer)} • ${meta.icon} ${escapeHtml(era.name)} (${escapeHtml(piece.year || '')}) • ⏱ ${escapeHtml(piece.duration || '')}
+              </div>
+            </div>
+          </div>
+
           <div class="narrator-player">
             <button class="btn-3d btn-blue btn-sm" data-tts-toggle data-idle-label="🎙️ Play Story">
               ${isPlayingStory ? '⏸️ Pause' : '🎙️ Play Story'}

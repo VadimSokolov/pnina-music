@@ -1,4 +1,4 @@
-const CACHE_NAME = 'music-quest-v18';
+const CACHE_NAME = 'music-quest-v19';
 
 const APP_SHELL = [
   './',

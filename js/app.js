@@ -144,8 +144,8 @@ async function shareSyncLink() {
   if (navigator.share) {
     try {
       await navigator.share({
-        title: `Sync ${profile.name}'s Music Quest Progress`,
-        text: `Open this link on your other phone or tablet to sync ${profile.name}'s Music Quest progress!`,
+        title: `Sync ${profile.name}'s P'nina Quest Progress`,
+        text: `Open this link on your other phone or tablet to sync ${profile.name}'s P'nina Quest progress!`,
         url
       });
       return;
@@ -401,9 +401,9 @@ function renderTopBar() {
   const sync = cloudSync.getSnapshot();
 
   topBar.innerHTML = `
-    <button class="top-brand" id="brand-home-btn" aria-label="P'nina's Music Quest Home">
+    <button class="top-brand" id="brand-home-btn" aria-label="P'nina Quest Home">
       <img src="./icons/icon.svg" alt="" class="top-brand-logo" />
-      <span>Music Quest</span>
+      <span>P'nina Quest</span>
     </button>
 
     <div class="top-stats">

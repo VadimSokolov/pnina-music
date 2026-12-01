@@ -1,4 +1,4 @@
-# P'nina's Music Quest
+# P'nina Quest
 
 A Duolingo-inspired, installable web & Android PWA music history adventure for kids — featuring 9 musical eras, 88 pieces, Jeffrey Siegel-style concert-lecture stories narrated with Google Gemini TTS (`Schedar`), interactive "Listen For" detective clues, quizzes, streaks, a musical passport, and Pip the Songbird's outfit shop.
 

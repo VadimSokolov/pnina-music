@@ -1,4 +1,4 @@
-# AGENTS.md — Project Rules & Architecture for P'nina's Music Quest
+# AGENTS.md — Project Rules & Architecture for P'nina Quest
 
 Read this file before making any edits to this repository.
 
