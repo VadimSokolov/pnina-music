@@ -91,7 +91,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     biteIdx: 0,
     trackIdx: 0,
     showFullStory: false,
-    videoOpen: false, // Collapsed cleanly on Story, auto-expands on Listen, toggleable anytime!
+    videoOpen: false, // Hidden by default for audio-first focus; tap "🎬 Video" anytime!
     quizQueue: questions.map((q, idx) => ({ q, origIdx: idx, isRetry: false })),
     quizPos: 0,
     selectedOpt: null,
@@ -446,11 +446,9 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       stopSpeaking();
     }
     state.stage = nextStage;
-    // Automatically expand Video drawer on Stage 1 (Listen), collapse cleanly on Story/Quiz
-    // while keeping the YouTube audio streaming completely uninterrupted!
-    if (nextStage === 1) {
-      state.videoOpen = true;
-    } else if (nextStage === 2 || nextStage === 3) {
+    // Keep Video drawer hidden by default across Story & Listen for distraction-free
+    // audio listening (user can tap "🎬 Video" anytime); always collapse on Quiz/Rewards.
+    if (nextStage === 2 || nextStage === 3) {
       state.videoOpen = false;
     }
     if (deckEl) deckEl.classList.toggle('compact-quiz', nextStage === 2);
