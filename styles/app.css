@@ -549,8 +549,9 @@ img { max-width: 100%; display: block; }
 /* Spotlight / Daily Pick Banner — Clean, single compact strip */
 .spotlight-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px 14px;
   padding: 14px 16px;
   border-radius: var(--radius-lg);
   background: #fff;
@@ -562,7 +563,7 @@ img { max-width: 100%; display: block; }
   height: 56px;
   flex-shrink: 0;
 }
-.spotlight-body { flex: 1; min-width: 0; }
+.spotlight-body { flex: 1 1 170px; min-width: 170px; }
 .spotlight-eyebrow {
   display: inline-block;
   font-size: 11px;
@@ -2268,6 +2269,254 @@ img { max-width: 100%; display: block; }
 .rich-text li { margin-bottom: 6px; }
 .rich-text strong { color: var(--text-strong); font-weight: 900; }
 .rich-text em { color: #334155; }
+
+/* ==========================================================================
+   Hands-Free Car Mode (Dark High-Contrast Road-Trip Radio UI)
+   ========================================================================== */
+.car-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at top, #1e293b 0%, #0f172a 65%);
+  color: #f8fafc;
+  overflow-y: auto;
+}
+.car-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.car-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+}
+.car-clues-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.car-clues-toggle input { accent-color: var(--green); width: 16px; height: 16px; }
+.car-close-btn {
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.car-close-btn:hover { background: rgba(255, 255, 255, 0.22); }
+
+.car-era-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 4px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.car-era-select {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.7);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 800;
+}
+.car-pos-pill {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.car-stage-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.car-now-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  padding: 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.car-type-badge {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: var(--blue);
+}
+.car-title {
+  color: #fff;
+  font-size: clamp(22px, 5vw, 28px);
+  line-height: 1.2;
+}
+.car-subtitle {
+  color: #94a3b8;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.car-visual-box {
+  width: 100%;
+  margin-top: 6px;
+}
+.car-narrator-visual {
+  height: 180px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(28, 176, 246, 0.16), rgba(88, 204, 2, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.car-pulse-ring {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: rgba(28, 176, 246, 0.25);
+  border: 2px solid #38bdf8;
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+  animation: pulseRing 2s ease-in-out infinite;
+}
+.car-yt-stage {
+  width: 100%;
+  height: 210px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #020617;
+}
+.car-yt-stage iframe,
+.car-yt-stage > div {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.car-error {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.car-scrub-row {
+  width: 100%;
+  margin-top: 6px;
+}
+.car-scrub {
+  width: 100%;
+  accent-color: var(--green);
+  height: 8px;
+  cursor: pointer;
+}
+.car-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.car-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.car-btn-play {
+  width: 82px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 3px solid var(--green-dark);
+  border-bottom-width: 6px;
+  color: #fff;
+  font-size: 34px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 28px rgba(88, 204, 2, 0.35);
+}
+.car-btn-play:active { transform: translateY(3px); border-bottom-width: 3px; }
+.car-btn-nav {
+  width: 60px;
+  height: 58px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 24px;
+  display: grid;
+  place-items: center;
+}
+.car-btn-nav:active { background: rgba(255, 255, 255, 0.25); }
+.car-btn-sec {
+  padding: 12px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+}
+.car-btn-sec:active { background: rgba(255, 255, 255, 0.18); }
+
+.car-upnext {
+  text-align: center;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 700;
+}
 
 /* ==========================================================================
    Animations

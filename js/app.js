@@ -1,6 +1,7 @@
 // Main App Controller — Router, Top HUD, Responsive Nav, Right Rail, Modals, PWA Install & SW
 
 import { playChestOpen, playPop, setSfxEnabled } from './audio.js';
+import { openCarMode } from './car-mode.js';
 import { cloudSync, mergeStates } from './cloud-sync.js';
 import { getEraMeta, getRankForXp } from './eras-meta.js';
 import { openEraBossLesson, openPieceLesson } from './lesson.js';
@@ -11,6 +12,7 @@ import {
   getNarratorState,
   loadNarrationManifest,
   onTtsChange,
+  playNarration,
   seekNarration,
   setTtsRate,
   stopSpeaking,
@@ -87,12 +89,12 @@ function openEraGuidebookModal(eraId) {
         <div class="narrator-progress-wrap">
           <div class="narrator-meta">
             <span>🎼 Concert Narrator — Why ${escapeHtml(era.name)} sounds this way</span>
-            <span id="guidebook-audio-time">${navState.currentKey === trackKey && navState.duration > 0 ? `${formatAudioTime(navState.currentTime)} / ${formatAudioTime(navState.duration)}` : 'Ready'}</span>
+            <span id="guidebook-audio-time">${navState.currentKey === trackKey && navState.duration > 0 ? `${formatAudioTime(navState.currentTime)} / ${formatAudioTime(navState.duration)}` : 'Starting…'}</span>
           </div>
           <input type="range" min="0" max="${navState.currentKey === trackKey && navState.duration > 0 ? navState.duration : 100}" value="${navState.currentKey === trackKey ? navState.currentTime : 0}" step="0.5" class="narrator-seek" id="guidebook-audio-seek" aria-label="Era narration progress" />
         </div>
         <button class="btn-3d btn-blue btn-sm" id="guidebook-tts-btn">
-          ${isPlayingEra ? '⏸️ Pause' : '🎙️ Listen'}
+          ⏸️ Pause
         </button>
       </div>
 
@@ -134,6 +136,11 @@ function openEraGuidebookModal(eraId) {
         }
       });
       modal.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', unsub));
+
+      // Auto-play era narration immediately when tapping Story!
+      playNarration(trackKey, textToRead, era.overview_audio || '').then((started) => {
+        if (!started && ttsBtn) ttsBtn.textContent = '🎙️ Listen';
+      });
     }
   );
 }
@@ -324,6 +331,13 @@ const actions = {
     if (!era) return;
     openEraBossLesson(era, guideData, {
       onComplete: () => refreshAll()
+    });
+  },
+  openCarMode(eraId = null) {
+    if (!guideData) return;
+    openCarMode(guideData, {
+      eraId,
+      onProgressChange: () => refreshAll()
     });
   },
   jumpToEraOnPath(eraId) {

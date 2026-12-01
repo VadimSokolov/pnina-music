@@ -176,6 +176,13 @@ export function renderPathView(container, guide, actions) {
               >
                 ${bossDone ? '🏆 Boss Won' : '🛡️ Era Boss'}
               </button>
+              <button
+                class="quiet-pill-btn"
+                data-car-era="${escapeHtml(era.id)}"
+                title="Play ${escapeHtml(era.name)} continuously in Car Mode"
+              >
+                🚗 Car
+              </button>
             </div>
 
             ${era.pieces.length > 6 ? `
@@ -209,13 +216,16 @@ export function renderPathView(container, guide, actions) {
           </div>
           ${spotlight.note ? `<div class="spotlight-note">💌 "${escapeHtml(spotlight.note)}"</div>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <button
             class="btn-3d btn-green btn-sm"
             data-open-piece="${escapeHtml(spotlight.piece.id)}"
             data-era-id="${escapeHtml(spotlight.era.id)}"
           >
             ${spotDone ? 'Replay' : '▶ Play'}
+          </button>
+          <button class="quiet-pill-btn" id="open-car-mode-btn" title="Hands-free continuous Story + Music radio">
+            🚗 Car
           </button>
           <button class="quiet-pill-btn" id="toggle-search-btn" aria-label="Search pieces" title="Search pieces">
             🔍
@@ -241,6 +251,16 @@ export function renderPathView(container, guide, actions) {
   `;
 
   // Wire events
+  container.querySelector('#open-car-mode-btn')?.addEventListener('click', () => {
+    actions.openCarMode(null);
+  });
+
+  container.querySelectorAll('[data-car-era]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      actions.openCarMode(btn.dataset.carEra);
+    });
+  });
+
   container.querySelector('#toggle-search-btn')?.addEventListener('click', () => {
     playPop();
     searchOpen = !searchOpen;

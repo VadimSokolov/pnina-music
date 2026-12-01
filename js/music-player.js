@@ -48,8 +48,20 @@ class MusicPlayer {
     this.error = '';
     this._tickTimer = null;
     this._listeners = new Set();
+    this._endedListeners = new Set();
+    this._errorListeners = new Set();
     this._beforePlayHook = null;
     this._mountId = 0;
+  }
+
+  onEnded(fn) {
+    this._endedListeners.add(fn);
+    return () => this._endedListeners.delete(fn);
+  }
+
+  onError(fn) {
+    this._errorListeners.add(fn);
+    return () => this._errorListeners.delete(fn);
   }
 
   setBeforePlayHook(fn) {
@@ -180,12 +192,14 @@ class MusicPlayer {
         this.isPlaying = false;
         this._stopTick();
         this.notify();
+        this._endedListeners.forEach((fn) => fn(this.track));
       });
       el.addEventListener('error', () => {
         if (this._mountId !== myMount) return;
         this.error = 'Could not load audio file.';
         this.isPlaying = false;
         this.notify();
+        this._errorListeners.forEach((fn) => fn(this.error));
       });
 
       this.ready = true;
@@ -257,6 +271,7 @@ class MusicPlayer {
               this.isPlaying = false;
               this.isBuffering = false;
               this._stopTick();
+              this._endedListeners.forEach((fn) => fn(this.track));
             }
             this.notify();
           },
@@ -267,6 +282,7 @@ class MusicPlayer {
             this.error = 'This recording is restricted from embedding — tap YouTube Music to listen!';
             this._stopTick();
             this.notify();
+            this._errorListeners.forEach((fn) => fn(this.error));
           }
         }
       });
@@ -285,6 +301,29 @@ class MusicPlayer {
       this.error = '';
       this.notify();
     }
+  }
+
+  /**
+   * Reuse an existing ready YouTube player via loadVideoById() for seamless Car Mode chaining
+   * (avoids recreating the iframe so mobile browsers allow uninterrupted continuous playback).
+   */
+  loadTrack(track, ytStageEl, { autoplay = true } = {}) {
+    if (!track.audio_url && this.mode === 'youtube' && this.ytPlayer && this.ready && typeof this.ytPlayer.loadVideoById === 'function') {
+      this.track = track;
+      this.error = '';
+      this.currentTime = 0;
+      this.duration = parseDurationText(track.duration);
+      if (autoplay) {
+        if (this._beforePlayHook) this._beforePlayHook();
+        this.isBuffering = true;
+        this.ytPlayer.loadVideoById(track.youtube_id);
+      } else if (typeof this.ytPlayer.cueVideoById === 'function') {
+        this.ytPlayer.cueVideoById(track.youtube_id);
+      }
+      this.notify();
+      return;
+    }
+    this.mount(track, ytStageEl, { autoplay });
   }
 
   play() {

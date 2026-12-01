@@ -12,10 +12,16 @@ let currentTime = 0;
 let duration = 0;
 let availableTracks = null; // Set<string> loaded from ./audio/manifest.json
 let listeners = new Set();
+let endedListeners = new Set();
 let beforePlayHook = null;
 
 export function setNarratorBeforePlayHook(fn) {
   beforePlayHook = fn;
+}
+
+export function onNarrationEnded(fn) {
+  endedListeners.add(fn);
+  return () => endedListeners.delete(fn);
 }
 
 export async function loadNarrationManifest(force = false) {
@@ -90,9 +96,11 @@ function ensureAudioEl() {
     notify();
   });
   audioEl.addEventListener('ended', () => {
+    const finishedKey = currentKey;
     isPlaying = false;
     currentTime = 0;
     notify();
+    endedListeners.forEach((fn) => fn(finishedKey));
   });
   audioEl.addEventListener('timeupdate', () => {
     currentTime = audioEl.currentTime || 0;
@@ -205,13 +213,14 @@ export async function toggleNarration(trackKey, fallbackText = '', audioPath = '
   // 3. Otherwise switch to the requested track
   stopSpeaking();
   if (beforePlayHook) beforePlayHook();
-  await loadNarrationManifest();
 
+  // IMPORTANT for iOS Safari / Android Chrome autoplay-on-click:
+  // When audioPath is known, call el.play() SYNCHRONOUSLY inside the user's tap gesture
+  // (do NOT await loadNarrationManifest() before el.play()!).
   const resolvedSrc = audioPath
     ? (audioPath.startsWith('./') || audioPath.startsWith('http') ? audioPath : `./${audioPath}`)
     : `./audio/${encodeURIComponent(trackKey)}.mp3`;
 
-  // Always try the saved MP3 if listed in manifest or explicitly referenced in music_guide.json
   if (audioPath || !availableTracks || availableTracks.size === 0 || hasSavedAudio(trackKey)) {
     const el = ensureAudioEl();
     currentKey = trackKey;
@@ -222,10 +231,24 @@ export async function toggleNarration(trackKey, fallbackText = '', audioPath = '
       await el.play();
       return true;
     } catch {
-      // Only fall back to browser TTS if MP3 genuinely failed to load/play
       if (fallbackText) return speakFallbackBrowser(trackKey, fallbackText);
       stopSpeaking();
       return false;
+    }
+  }
+
+  await loadNarrationManifest();
+  if (hasSavedAudio(trackKey)) {
+    const el = ensureAudioEl();
+    currentKey = trackKey;
+    usingBrowserFallback = false;
+    el.src = resolvedSrc;
+    el.playbackRate = currentRate;
+    try {
+      await el.play();
+      return true;
+    } catch {
+      // fall through
     }
   }
 
@@ -233,6 +256,13 @@ export async function toggleNarration(trackKey, fallbackText = '', audioPath = '
     return speakFallbackBrowser(trackKey, fallbackText);
   }
   return false;
+}
+
+/** Explicitly start playing a narration track from 0:00 (used by Story auto-play & Car Mode) */
+export function playNarration(trackKey, fallbackText = '', audioPath = '') {
+  if (currentKey === trackKey && isPlaying) return Promise.resolve(true);
+  stopSpeaking();
+  return toggleNarration(trackKey, fallbackText, audioPath);
 }
 
 export function toggleSpeak(rawText, trackKey = null) {
