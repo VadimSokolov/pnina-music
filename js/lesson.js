@@ -585,7 +585,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       footerHtml = `
         <button class="btn-3d btn-outline btn-sm" id="listen-back-btn">← Story</button>
         <button class="btn-3d btn-green" id="listen-next-btn">
-          🕵️ Start Quiz →
+          Quiz
         </button>
       `;
     }
