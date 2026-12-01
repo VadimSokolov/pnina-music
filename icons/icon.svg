@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58CC02"/>
+      <stop offset="100%" stop-color="#46A302"/>
+    </linearGradient>
+    <linearGradient id="belly" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#D7FFB8"/>
+      <stop offset="100%" stop-color="#A5ED6E"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded square background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle sparkle stars -->
+  <circle cx="96" cy="108" r="10" fill="#FFC800" opacity="0.9"/>
+  <circle cx="424" cy="116" r="14" fill="#FFC800" opacity="0.9"/>
+  <circle cx="404" cy="396" r="9" fill="#FFFFFF" opacity="0.5"/>
+  <!-- Floating music note -->
+  <g transform="translate(362, 68) rotate(12)" fill="#FFC800">
+    <ellipse cx="14" cy="56" rx="14" ry="10" transform="rotate(-18 14 56)"/>
+    <rect x="23" y="8" width="9" height="48" rx="4"/>
+    <path d="M26 8 C46 14 58 24 54 38 C46 28 36 24 26 22 Z"/>
+  </g>
+  <!-- Headphone band -->
+  <path d="M116 258 C116 140 396 140 396 258" fill="none" stroke="#1CB0F6" stroke-width="26" stroke-linecap="round"/>
+  <path d="M126 258 C126 154 386 154 386 258" fill="none" stroke="#84D8FF" stroke-width="7" stroke-linecap="round" opacity="0.6"/>
+  <!-- Bird body -->
+  <ellipse cx="256" cy="296" rx="126" ry="128" fill="#89E219"/>
+  <!-- Crest feathers -->
+  <path d="M236 176 C228 134 256 122 262 162 C274 128 302 140 284 178 Z" fill="#89E219"/>
+  <!-- Belly patch -->
+  <ellipse cx="256" cy="340" rx="80" ry="70" fill="url(#belly)"/>
+  <!-- Left & right wings -->
+  <ellipse cx="136" cy="316" rx="34" ry="56" transform="rotate(14 136 316)" fill="#58CC02"/>
+  <ellipse cx="376" cy="316" rx="34" ry="56" transform="rotate(-14 376 316)" fill="#58CC02"/>
+  <!-- Headphone ear cups -->
+  <rect x="92" y="232" width="46" height="86" rx="23" fill="#1CB0F6" stroke="#1899D6" stroke-width="6"/>
+  <rect x="374" y="232" width="46" height="86" rx="23" fill="#1CB0F6" stroke="#1899D6" stroke-width="6"/>
+  <rect x="108" y="248" width="14" height="54" rx="7" fill="#84D8FF" opacity="0.7"/>
+  <rect x="390" y="248" width="14" height="54" rx="7" fill="#84D8FF" opacity="0.7"/>
+  <!-- Eyes -->
+  <circle cx="206" cy="260" r="38" fill="#FFFFFF"/>
+  <circle cx="306" cy="260" r="38" fill="#FFFFFF"/>
+  <circle cx="212" cy="260" r="21" fill="#2B2B2B"/>
+  <circle cx="300" cy="260" r="21" fill="#2B2B2B"/>
+  <circle cx="220" cy="251" r="8" fill="#FFFFFF"/>
+  <circle cx="308" cy="251" r="8" fill="#FFFFFF"/>
+  <!-- Rosy cheeks -->
+  <ellipse cx="170" cy="296" rx="16" ry="10" fill="#FF86D0" opacity="0.65"/>
+  <ellipse cx="342" cy="296" rx="16" ry="10" fill="#FF86D0" opacity="0.65"/>
+  <!-- Beak -->
+  <path d="M234 290 Q256 276 278 290 L256 324 Z" fill="#FF9600" stroke="#E57A00" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Little feet -->
+  <path d="M210 416 L196 440 M210 416 L212 444 M210 416 L226 438" stroke="#FF9600" stroke-width="12" stroke-linecap="round"/>
+  <path d="M302 416 L288 438 M302 416 L300 444 M302 416 L316 440" stroke="#FF9600" stroke-width="12" stroke-linecap="round"/>
+</svg>
