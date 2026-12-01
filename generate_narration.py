@@ -29,11 +29,13 @@ VOICE_SIG = f"{MODEL}:{VOICE}"
 CONCURRENCY = 20
 
 STYLE_DIRECTION = (
-    "Speak as a beloved concert pianist and master music storyteller inspired by Jeffrey Siegel's "
-    "'Keyboard Conversations'—warm, resonant, cultured, and deeply enthusiastic, speaking directly "
-    "to bright kids and families in an intimate concert hall. Use natural, expressive upward and "
-    "downward musical intonations, playful curiosity on questions, gentle dramatic pauses before "
-    "surprising twists, and authentic pronunciation of Italian, French, and German names."
+    "Speak at a calm, unhurried, leisurely storytelling pace—noticeably slower and clearer than "
+    "ordinary conversation—as a beloved concert pianist and music storyteller inspired by Jeffrey "
+    "Siegel's 'Keyboard Conversations.' Speak directly to bright 8-to-14-year-olds and families in "
+    "an intimate concert hall with a warm, resonant, inviting voice. Never rush: articulate every "
+    "composer name, foreign title, and musical term unhurriedly, leave generous, comfortable breaths "
+    "between sentences and paragraphs, use playful curiosity on questions, and add gentle dramatic "
+    "pauses before surprising twists."
 )
 
 ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth"]

@@ -17,7 +17,7 @@ import {
   stopSpeaking,
   toggleNarration
 } from './tts.js';
-import { escapeHtml, launchConfetti, renderMarkdown, showToast, splitStoryBites, stripMarkdown } from './utils.js';
+import { escapeHtml, launchConfetti, renderMarkdown, showToast, stripMarkdown } from './utils.js';
 
 let activeCleanup = null;
 
@@ -52,7 +52,6 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
   document.body.style.overflow = 'hidden';
 
   const meta = getEraMeta(era.id);
-  const storyBites = splitStoryBites(piece.lecture);
   const questions = generatePieceQuiz(piece, era, guide, String(Date.now()).slice(-4));
 
   const tracks = [
@@ -88,9 +87,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
 
   const state = {
     stage: 0, // 0=Story, 1=Listen, 2=Quiz, 3=Celebrate
-    biteIdx: 0,
     trackIdx: 0,
-    showFullStory: false,
     videoOpen: false, // Hidden by default for audio-first focus; tap "🎬 Video" anytime!
     quizQueue: questions.map((q, idx) => ({ q, origIdx: idx, isRetry: false })),
     quizPos: 0,
@@ -264,9 +261,11 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     const expectedKey = overlay.dataset.ttsKey || '';
     const isThisTrack = snap.currentKey === expectedKey;
     if (btn) {
-      btn.textContent = (isThisTrack && snap.isPlaying)
-        ? '⏸️ Pause'
-        : btn.dataset.idleLabel || '🎙️ Play Story';
+      const playingNow = isThisTrack && snap.isPlaying;
+      btn.textContent = playingNow
+        ? (btn.dataset.playLabel || '⏸️ Pause')
+        : (btn.dataset.idleLabel || '▶');
+      btn.classList.toggle('is-playing', playingNow);
     }
     if (seek && isThisTrack && snap.duration > 0) {
       seek.max = String(snap.duration);
@@ -320,22 +319,6 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       closeLesson();
       return;
     }
-    if (state.stage === 0 && !state.showFullStory) {
-      if (e.key === 'ArrowRight') {
-        if (state.biteIdx < storyBites.length - 1) {
-          state.biteIdx += 1;
-          renderStage();
-        } else {
-          goToStage(1);
-        }
-        return;
-      }
-      if (e.key === 'ArrowLeft' && state.biteIdx > 0) {
-        state.biteIdx -= 1;
-        renderStage();
-        return;
-      }
-    }
     if (state.stage === 2 && !state.checked && ['1', '2', '3', '4'].includes(e.key)) {
       const idx = Number(e.key) - 1;
       const currentItem = state.quizQueue[state.quizPos];
@@ -363,10 +346,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
   };
 
   function calcProgressPct() {
-    if (state.stage === 0) {
-      const biteFrac = (state.biteIdx + 1) / Math.max(1, storyBites.length);
-      return Math.round(8 + biteFrac * 24);
-    }
+    if (state.stage === 0) return 25;
     if (state.stage === 1) {
       const checkedCount = store.getCheckedClues(piece.id).length;
       const totalClues = Math.max(1, (piece.listen_for || []).length);
@@ -501,10 +481,9 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     let footerHtml = '';
 
     // ------------------------------------------------------------------
-    // STAGE 0: STORY BITES + PRE-GENERATED CONCERT NARRATOR
+    // STAGE 0: CONCERT STORY + PRE-GENERATED CONCERT NARRATOR
     // ------------------------------------------------------------------
     if (state.stage === 0) {
-      const currentBite = storyBites[state.biteIdx];
       const storyTrackKey = `piece-${piece.id}`;
       const isPlayingStory = navState.currentKey === storyTrackKey && navState.isPlaying;
       const textToRead = `${piece.title} by ${piece.composer}. ${piece.lecture}`;
@@ -525,42 +504,21 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
           </div>
 
           <div class="narrator-player">
-            <button class="btn-3d btn-blue btn-sm" data-tts-toggle data-idle-label="🎙️ Play Story">
-              ${isPlayingStory ? '⏸️ Pause' : '🎙️ Play Story'}
+            <button class="narrator-play-btn ${isPlayingStory ? 'is-playing' : ''}" data-tts-toggle data-idle-label="▶" data-play-label="⏸" aria-label="Play or pause story narration">
+              ${isPlayingStory ? '⏸' : '▶'}
             </button>
-            <div class="narrator-progress-wrap">
-              <div class="narrator-meta">
-                <span>🎼 Concert Narrator</span>
-                <span data-narrator-time>${navState.currentKey === storyTrackKey && navState.duration > 0 ? `${formatAudioTime(navState.currentTime)} / ${formatAudioTime(navState.duration)}` : 'Ready'}</span>
-              </div>
-              <input type="range" min="0" max="${navState.currentKey === storyTrackKey && navState.duration > 0 ? navState.duration : 100}" value="${navState.currentKey === storyTrackKey ? navState.currentTime : 0}" step="0.5" class="narrator-seek" data-narrator-seek aria-label="Narration progress" />
-            </div>
-            <button class="quiet-pill-btn" id="toggle-full-story-btn">
-              ${state.showFullStory ? 'Cards' : 'All'}
-            </button>
+            <input type="range" min="0" max="${navState.currentKey === storyTrackKey && navState.duration > 0 ? navState.duration : 100}" value="${navState.currentKey === storyTrackKey ? navState.currentTime : 0}" step="0.5" class="narrator-seek" data-narrator-seek aria-label="Narration progress" />
+            <span class="narrator-time" data-narrator-time>${navState.currentKey === storyTrackKey && navState.duration > 0 ? `${formatAudioTime(navState.currentTime)} / ${formatAudioTime(navState.duration)}` : '0:00'}</span>
           </div>
 
-          <div class="story-card-full rich-text" id="story-swipe-card">
+          <div class="story-card-full rich-text">
             <div class="story-card-header">
               <span style="font-size:12px;font-weight:900;text-transform:uppercase;color:${meta.dark};">
-                ${state.showFullStory ? 'Full Concert Story' : `Part ${state.biteIdx + 1} of ${storyBites.length}`}
+                Concert Story
               </span>
-              ${!state.showFullStory && storyBites.length > 1 ? `<span class="story-swipe-hint">← Swipe →</span>` : ''}
             </div>
-            ${renderMarkdown(state.showFullStory ? piece.lecture : currentBite)}
+            ${renderMarkdown(piece.lecture)}
           </div>
-
-          ${!state.showFullStory && storyBites.length > 1 ? `
-            <div class="story-swipe-bar" aria-label="Story part navigation">
-              <button class="story-nav-arrow" id="story-prev-arrow" ${state.biteIdx === 0 ? 'disabled' : ''} aria-label="Previous story part">‹</button>
-              <div class="story-bite-dots">
-                ${storyBites.map((_, i) => `
-                  <button class="bite-dot ${i === state.biteIdx ? 'active' : i < state.biteIdx ? 'done' : ''}" data-bite-dot="${i}" aria-label="Story part ${i + 1}"></button>
-                `).join('')}
-              </div>
-              <button class="story-nav-arrow" id="story-next-arrow" aria-label="Next story part">›</button>
-            </div>
-          ` : ''}
         </div>
       `;
 
@@ -787,62 +745,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       seekNarration(Number(e.target.value));
     });
 
-    // Stage 0 — Phone-first touch swipe + dots + desktop arrows + 1-tap Listen CTA
-    bodySlot?.querySelector('#toggle-full-story-btn')?.addEventListener('click', () => {
-      state.showFullStory = !state.showFullStory;
-      renderStage();
-    });
-    bodySlot?.querySelectorAll('[data-bite-dot]').forEach((dot) => {
-      dot.addEventListener('click', () => {
-        state.biteIdx = Number(dot.dataset.biteDot);
-        renderStage();
-      });
-    });
-    bodySlot?.querySelector('#story-prev-arrow')?.addEventListener('click', () => {
-      if (state.biteIdx > 0) {
-        state.biteIdx -= 1;
-        renderStage();
-      }
-    });
-    bodySlot?.querySelector('#story-next-arrow')?.addEventListener('click', () => {
-      if (state.biteIdx < storyBites.length - 1) {
-        state.biteIdx += 1;
-        renderStage();
-      } else {
-        goToStage(1);
-      }
-    });
-    const swipeCard = bodySlot?.querySelector('#story-swipe-card');
-    if (swipeCard && !state.showFullStory) {
-      let startX = 0;
-      let startY = 0;
-      swipeCard.addEventListener('touchstart', (e) => {
-        const t = e.changedTouches?.[0];
-        if (!t) return;
-        startX = t.clientX;
-        startY = t.clientY;
-      }, { passive: true });
-      swipeCard.addEventListener('touchend', (e) => {
-        const t = e.changedTouches?.[0];
-        if (!t) return;
-        const dx = t.clientX - startX;
-        const dy = t.clientY - startY;
-        // Horizontal swipe threshold (42px, clearly more horizontal than vertical scroll)
-        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-          if (dx < 0) {
-            if (state.biteIdx < storyBites.length - 1) {
-              state.biteIdx += 1;
-              renderStage();
-            } else {
-              goToStage(1);
-            }
-          } else if (dx > 0 && state.biteIdx > 0) {
-            state.biteIdx -= 1;
-            renderStage();
-          }
-        }
-      }, { passive: true });
-    }
+    // Stage 0 — 1-tap transition to Listen & Clues
     footerSlot?.querySelector('#story-to-listen-btn')?.addEventListener('click', () => {
       goToStage(1);
     });

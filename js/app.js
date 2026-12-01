@@ -83,19 +83,9 @@ function openEraGuidebookModal(eraId) {
       </div>
 
       <div class="narrator-player" style="margin-bottom:14px;">
-        <div style="flex-shrink:0;">
-          ${renderPip({ mood: 'happy', equipped: profile.equippedOutfits, size: 52 })}
-        </div>
-        <div class="narrator-progress-wrap">
-          <div class="narrator-meta">
-            <span>🎼 Concert Narrator — Why ${escapeHtml(era.name)} sounds this way</span>
-            <span id="guidebook-audio-time">${navState.currentKey === trackKey && navState.duration > 0 ? `${formatAudioTime(navState.currentTime)} / ${formatAudioTime(navState.duration)}` : 'Starting…'}</span>
-          </div>
-          <input type="range" min="0" max="${navState.currentKey === trackKey && navState.duration > 0 ? navState.duration : 100}" value="${navState.currentKey === trackKey ? navState.currentTime : 0}" step="0.5" class="narrator-seek" id="guidebook-audio-seek" aria-label="Era narration progress" />
-        </div>
-        <button class="btn-3d btn-blue btn-sm" id="guidebook-tts-btn">
-          ⏸️ Pause
-        </button>
+        <button class="narrator-play-btn is-playing" id="guidebook-tts-btn" aria-label="Play or pause era narration">⏸</button>
+        <input type="range" min="0" max="${navState.currentKey === trackKey && navState.duration > 0 ? navState.duration : 100}" value="${navState.currentKey === trackKey ? navState.currentTime : 0}" step="0.5" class="narrator-seek" id="guidebook-audio-seek" aria-label="Era narration progress" />
+        <span class="narrator-time" id="guidebook-audio-time">${navState.currentKey === trackKey && navState.duration > 0 ? `${formatAudioTime(navState.currentTime)} / ${formatAudioTime(navState.duration)}` : '0:00'}</span>
       </div>
 
       <div class="anchor-tags" style="margin-top:0;margin-bottom:14px;">
@@ -121,7 +111,9 @@ function openEraGuidebookModal(eraId) {
       const unsub = onTtsChange((_playing, snap) => {
         const isThis = snap.currentKey === trackKey;
         if (ttsBtn) {
-          ttsBtn.textContent = (isThis && snap.isPlaying) ? '⏸️ Pause' : '🎙️ Listen';
+          const playingNow = isThis && snap.isPlaying;
+          ttsBtn.textContent = playingNow ? '⏸' : '▶';
+          ttsBtn.classList.toggle('is-playing', playingNow);
         }
         if (seekEl && isThis && snap.duration > 0) {
           seekEl.max = String(snap.duration);
