@@ -1,26 +1,57 @@
 #!/usr/bin/env python3
-"""Generate warm, concert-lecture AI narration MP3s inspired by Jeffrey Siegel's Keyboard Conversations.
+"""Generate warm concert-lecture AI narration MP3s using Google Gemini 2.5 Flash TTS (Schedar)
+directed in the expressive style of Jeffrey Siegel's Keyboard Conversations.
 
-Uses Microsoft's expressive neural voice `en-US-AndrewMultilingualNeural` (warm, confident, authentic,
-and multilingual for authentic Italian/French/German/Latin musical pronunciation).
+Incremental by default: tracks which tracks were already generated with the current model+voice
+in audio/manifest.json, so adding new pieces to music_guide.yaml only generates the new tracks!
 
 Usage:
-    pip install edge-tts
-    python generate_narration.py
+    # Ensure GEMINI_API_KEY=... is set in .env.local (gitignored) or environment
+    python3 generate_narration.py
 """
-import asyncio
+import base64
+import concurrent.futures
+import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
-import edge_tts
 
-VOICE = "en-US-AndrewMultilingualNeural"
-RATE = "-4%"     # Unhurried, warm concert-hall storytelling pace
-PITCH = "-2Hz"   # Gentle resonant baritone warmth
-CONCURRENCY = 24
+MODEL = "gemini-2.5-flash-preview-tts"
+VOICE = "Schedar"
+VOICE_SIG = f"{MODEL}:{VOICE}"
+CONCURRENCY = 20
+
+STYLE_DIRECTION = (
+    "Speak as a beloved concert pianist and master music storyteller inspired by Jeffrey Siegel's "
+    "'Keyboard Conversations'—warm, resonant, cultured, and deeply enthusiastic, speaking directly "
+    "to bright kids and families in an intimate concert hall. Use natural, expressive upward and "
+    "downward musical intonations, playful curiosity on questions, gentle dramatic pauses before "
+    "surprising twists, and authentic pronunciation of Italian, French, and German names."
+)
 
 ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth"]
+
+
+def load_api_key() -> str:
+    if os.environ.get("GEMINI_API_KEY"):
+        return os.environ["GEMINI_API_KEY"].strip()
+    for fname in (".env.local", ".env"):
+        p = Path(fname)
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line.startswith("GEMINI_API_KEY="):
+                    val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if val:
+                        return val
+    return ""
 
 
 def clean_for_speech(text: str) -> str:
@@ -28,11 +59,7 @@ def clean_for_speech(text: str) -> str:
     s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
     s = re.sub(r"\*([^*]+)\*", r"\1", s)
     s = re.sub(r"^- ", "", s, flags=re.M)
-    # Escape & cleanly for SSML speech synthesis (prevents edge-tts stalls!)
     s = s.replace("&", " and ")
-    # Turn em-dashes into smooth conversational pauses
-    s = s.replace("—", ", ")
-    # Expand common abbreviations for natural speech
     s = re.sub(r"\bc\.\s*(\d)", r"around \1", s)
     s = re.sub(r"\bOp\.\s*(\d)", r"Opus \1", s)
     s = re.sub(r"\bNo\.\s*(\d)", r"Number \1", s)
@@ -46,137 +73,198 @@ def clean_for_speech(text: str) -> str:
     return s.strip()
 
 
-def build_jobs(guide: dict, out_dir: Path, limit: int | None = None) -> list[tuple[str, Path, str]]:
+def content_hash(text: str) -> str:
+    payload = f"{VOICE_SIG}\n{STYLE_DIRECTION}\n{text}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def build_jobs(guide: dict, out_dir: Path) -> list[tuple[str, Path, str, str]]:
     jobs = []
     for era in guide.get("eras", []):
         era_key = f"era-{era['id']}"
-        era_text = clean_for_speech(
-            f"{era['name']}. {era['subtitle']}.\n\n{era['overview']}"
-        )
-        jobs.append((era_key, out_dir / f"{era_key}.mp3", era_text))
+        era_path = Path(era.get("overview_audio") or (out_dir / f"{era_key}.mp3"))
+        era_text = clean_for_speech(f"{era['name']}. {era['subtitle']}.\n\n{era['overview']}")
+        jobs.append((era_key, era_path, era_text, content_hash(era_text)))
 
         for piece in era.get("pieces", []):
             p_key = f"piece-{piece['id']}"
-            p_text = clean_for_speech(
-                f"{piece['title']}, by {piece['composer']}.\n\n{piece['lecture']}"
-            )
-            jobs.append((p_key, out_dir / f"{p_key}.mp3", p_text))
+            p_path = Path(piece.get("lecture_audio") or (out_dir / f"{p_key}.mp3"))
+            p_text = clean_for_speech(f"{piece['title']}, by {piece['composer']}.\n\n{piece['lecture']}")
+            jobs.append((p_key, p_path, p_text, content_hash(p_text)))
 
             clues = piece.get("listen_for") or []
             if clues:
                 c_key = f"clues-{piece['id']}"
+                c_path = Path(piece.get("clues_audio") or (out_dir / f"{c_key}.mp3"))
                 parts = [f"Now, as you listen to {piece['title']}, keep your ears open for these hidden musical tricks."]
                 for idx, clue in enumerate(clues):
                     ord_word = ORDINALS[idx] if idx < len(ORDINALS) else f"Clue {idx + 1}"
                     parts.append(f"{ord_word}: {clue['label']}. {clue['detail']}")
                 c_text = clean_for_speech("\n\n".join(parts))
-                jobs.append((c_key, out_dir / f"{c_key}.mp3", c_text))
-
-    if limit is not None:
-        return jobs[:limit]
+                jobs.append((c_key, c_path, c_text, content_hash(c_text)))
     return jobs
 
 
-async def _synth_text(text: str, out_path: Path) -> bool:
-    tmp = out_path.with_suffix(".mp3.tmp")
-    comm = edge_tts.Communicate(text=text, voice=VOICE, rate=RATE, pitch=PITCH)
-    await asyncio.wait_for(comm.save(str(tmp)), timeout=60)
-    if tmp.exists() and tmp.stat().st_size > 1000:
-        tmp.replace(out_path)
-        return True
-    return False
+def synth_one(api_key: str, key: str, out_mp3: Path, text: str) -> tuple[str, bool, str]:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={api_key}"
+    prompt = f"{STYLE_DIRECTION}\n\nRead the following concert-lecture passage aloud naturally:\n\n{text}"
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": VOICE}
+                }
+            }
+        }
+    }).encode("utf-8")
 
-
-async def _synth_chunked(text: str, out_path: Path) -> bool:
-    """Fallback: synthesize paragraph-by-paragraph and concatenate MP3 frames."""
-    chunks = [c.strip() for c in text.split("\n\n") if c.strip()]
-    parts = []
-    for i, chunk in enumerate(chunks):
-        part = out_path.with_name(f"{out_path.stem}.part{i}.mp3")
-        ok = False
-        for attempt in range(1, 4):
-            try:
-                ok = await _synth_text(chunk, part)
-                if ok:
-                    break
-            except Exception:
-                await asyncio.sleep(1.5 * attempt)
-        if not ok:
-            for p in parts:
-                p.unlink(missing_ok=True)
-            return False
-        parts.append(part)
-    with out_path.open("wb") as fh:
-        for p in parts:
-            fh.write(p.read_bytes())
-            p.unlink(missing_ok=True)
-    return out_path.stat().st_size > 1000
-
-
-async def synth_one(sem: asyncio.Semaphore, key: str, path: Path, text: str, force: bool = False) -> tuple[str, bool]:
-    if not force and path.exists() and path.stat().st_size > 1000:
-        return key, True
-
-    async with sem:
-        for attempt in range(1, 3):
-            try:
-                if await _synth_text(text, path):
-                    return key, True
-            except Exception:
-                await asyncio.sleep(1.5 * attempt)
+    last_err = ""
+    for attempt in range(1, 7):
         try:
-            if await _synth_chunked(text, path):
-                return key, True
+            req = urllib.request.Request(
+                url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+
+            candidates = data.get("candidates") or []
+            parts = candidates[0]["content"]["parts"]
+            inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
+            if not inline:
+                raise RuntimeError("No audio inlineData in response")
+
+            pcm_bytes = base64.b64decode(inline["data"])
+            if len(pcm_bytes) < 2000:
+                raise RuntimeError("Audio response too short")
+
+            raw_pcm = out_mp3.with_suffix(".pcm.tmp")
+            tmp_mp3 = out_mp3.with_suffix(".mp3.tmp")
+            raw_pcm.write_bytes(pcm_bytes)
+            try:
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(raw_pcm),
+                        "-codec:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", str(tmp_mp3)
+                    ],
+                    check=True
+                )
+                tmp_mp3.replace(out_mp3)
+                return key, True, ""
+            finally:
+                raw_pcm.unlink(missing_ok=True)
+                tmp_mp3.unlink(missing_ok=True)
+        except urllib.error.HTTPError as e:
+            body = ""
+            try:
+                body = e.read().decode("utf-8", errors="ignore")[:240]
+            except Exception:
+                pass
+            last_err = f"HTTP {e.code}: {body}"
+            # Exponential backoff for 429 rate-limit or 5xx transient errors
+            sleep_s = (4 * attempt) if e.code == 429 else (2 * attempt)
+            time.sleep(sleep_s)
         except Exception as exc:
-            print(f"FAILED {key}: {exc}", file=sys.stderr)
-        print(f"FAILED {key}", file=sys.stderr)
-    return key, False
+            last_err = str(exc)
+            time.sleep(2 * attempt)
+
+    return key, False, last_err
 
 
-async def main() -> None:
+def save_manifest(out_dir: Path, track_sigs: dict[str, str], track_hashes: dict[str, str]) -> None:
+    existing_keys = sorted(p.stem for p in out_dir.glob("*.mp3") if p.stat().st_size > 1000)
+    manifest = {
+        "model": MODEL,
+        "voice": VOICE,
+        "style": "Warm concert-hall narrator inspired by Jeffrey Siegel's Keyboard Conversations",
+        "tracks": existing_keys,
+        "track_signatures": {k: track_sigs[k] for k in existing_keys if k in track_sigs},
+        "track_hashes": {k: track_hashes[k] for k in existing_keys if k in track_hashes}
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+
+def main() -> None:
     force = "--force" in sys.argv
-    limit = None
-    for arg in sys.argv[1:]:
-        if arg.startswith("--limit="):
-            limit = int(arg.split("=", 1)[1])
+    stamp_hashes = "--stamp-hashes" in sys.argv
+    api_key = load_api_key()
+    if not api_key and not stamp_hashes:
+        print("ERROR: GEMINI_API_KEY not found in .env.local or environment.", file=sys.stderr)
+        sys.exit(1)
 
     guide = json.loads(Path("music_guide.json").read_text(encoding="utf-8"))
     out_dir = Path("audio")
     out_dir.mkdir(exist_ok=True)
 
-    jobs = build_jobs(guide, out_dir, limit=limit)
-    print(f"Generating {len(jobs)} narration tracks with {VOICE} (rate={RATE}, pitch={PITCH})...")
+    # Load previous manifest signatures & SHA-256 text hashes so edits to even a single word
+    # in music_guide.yaml automatically regenerate ONLY that affected MP3!
+    manifest_path = out_dir / "manifest.json"
+    track_sigs: dict[str, str] = {}
+    track_hashes: dict[str, str] = {}
+    if manifest_path.exists():
+        try:
+            old_m = json.loads(manifest_path.read_text(encoding="utf-8"))
+            track_sigs = dict(old_m.get("track_signatures") or {})
+            track_hashes = dict(old_m.get("track_hashes") or {})
+        except Exception:
+            track_sigs = {}
+            track_hashes = {}
 
-    sem = asyncio.Semaphore(CONCURRENCY)
+    jobs = build_jobs(guide, out_dir)
+
+    if stamp_hashes:
+        for k, p, _t, h in jobs:
+            if p.exists() and p.stat().st_size > 1000 and track_sigs.get(k) == VOICE_SIG:
+                track_hashes[k] = h
+        save_manifest(out_dir, track_sigs, track_hashes)
+        print(f"Stamped SHA-256 content hashes for {len(track_hashes)} tracks in audio/manifest.json.")
+        return
+
+    todo = [
+        (k, p, t, h) for (k, p, t, h) in jobs
+        if force or not (
+            p.exists()
+            and p.stat().st_size > 1000
+            and track_sigs.get(k) == VOICE_SIG
+            and track_hashes.get(k) == h
+        )
+    ]
+
+    print(f"Google Gemini TTS ({VOICE_SIG}): {len(todo)} to generate, {len(jobs) - len(todo)} already up-to-date.", flush=True)
+    if not todo:
+        save_manifest(out_dir, track_sigs, track_hashes)
+        print("All tracks already up-to-date!")
+        return
+
+    lock = threading.Lock()
     done = 0
-    ok_keys = []
-    failed = []
+    failed: list[tuple[str, str]] = []
 
-    tasks = [synth_one(sem, k, p, t, force=force) for k, p, t in jobs]
-    for coro in asyncio.as_completed(tasks):
-        key, ok = await coro
-        done += 1
-        if ok:
-            ok_keys.append(key)
-        else:
-            failed.append(key)
-        if done % 10 == 0 or done == len(jobs):
-            print(f"  Progress: {done}/{len(jobs)} ({len(failed)} failed)", flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
+        futs = {pool.submit(synth_one, api_key, k, p, t): h for (k, p, t, h) in todo}
+        for fut in concurrent.futures.as_completed(futs):
+            h = futs[fut]
+            key, ok, err = fut.result()
+            with lock:
+                done += 1
+                if ok:
+                    track_sigs[key] = VOICE_SIG
+                    track_hashes[key] = h
+                else:
+                    failed.append((key, err))
+                    print(f"  FAILED {key}: {err}", file=sys.stderr, flush=True)
+                if done % 10 == 0 or done == len(todo):
+                    save_manifest(out_dir, track_sigs, track_hashes)
+                    print(f"  Progress: {done}/{len(todo)} ({len(failed)} failed)", flush=True)
 
-    # Write manifest of available audio files
-    existing_keys = sorted(p.stem for p in out_dir.glob("*.mp3") if p.stat().st_size > 1000)
-    manifest = {
-        "voice": VOICE,
-        "style": "Warm concert-hall narrator inspired by Jeffrey Siegel's Keyboard Conversations",
-        "tracks": existing_keys
-    }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-
+    save_manifest(out_dir, track_sigs, track_hashes)
     total_mb = sum(p.stat().st_size for p in out_dir.glob("*.mp3")) / (1024 * 1024)
-    print(f"Done! {len(existing_keys)} tracks ready ({total_mb:.1f} MB total). Failed: {len(failed)}")
+    print(f"Done! {len(jobs) - len(failed)}/{len(jobs)} tracks ready with {VOICE} ({total_mb:.1f} MB). Failed: {len(failed)}")
     if failed:
         sys.exit(1)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

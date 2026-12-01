@@ -24,6 +24,8 @@ def main(yaml_path: str = "music_guide.yaml", json_path: str = "music_guide.json
     for era in eras:
         pieces = era.get("pieces", [])
         era["piece_count"] = len(pieces)
+        if not era.get("overview_audio"):
+            era["overview_audio"] = f"audio/era-{era['id']}.mp3"
         for piece in pieces:
             piece["order"] = order
             piece["era_id"] = era["id"]
@@ -32,6 +34,10 @@ def main(yaml_path: str = "music_guide.yaml", json_path: str = "music_guide.json
                 piece["youtube_url"] = f"https://www.youtube.com/watch?v={vid}"
                 piece["youtube_music_url"] = f"https://music.youtube.com/watch?v={vid}"
                 piece["thumbnail_url"] = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+            if not piece.get("lecture_audio"):
+                piece["lecture_audio"] = f"audio/piece-{piece['id']}.mp3"
+            if piece.get("listen_for") and not piece.get("clues_audio"):
+                piece["clues_audio"] = f"audio/clues-{piece['id']}.mp3"
             order += 1
         total_pieces += len(pieces)
 

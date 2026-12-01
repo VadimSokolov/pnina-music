@@ -175,7 +175,7 @@ function speakFallbackBrowser(trackKey, rawText) {
  * Play, pause, or resume a saved MP3 narration track (e.g. "era-medieval", "piece-...", "clues-...").
  * Fixed pause bug: cleanly toggles pause/stop for BOTH saved MP3s and browser TTS fallback!
  */
-export async function toggleNarration(trackKey, fallbackText = '') {
+export async function toggleNarration(trackKey, fallbackText = '', audioPath = '') {
   // 1. If this exact track is ALREADY playing -> pause (MP3) or stop (browser fallback)!
   if (currentKey === trackKey && isPlaying) {
     if (usingBrowserFallback) {
@@ -207,12 +207,16 @@ export async function toggleNarration(trackKey, fallbackText = '') {
   if (beforePlayHook) beforePlayHook();
   await loadNarrationManifest();
 
-  // Always try the saved MP3 if listed in manifest (or if manifest wasn't loaded yet)
-  if (!availableTracks || availableTracks.size === 0 || hasSavedAudio(trackKey)) {
+  const resolvedSrc = audioPath
+    ? (audioPath.startsWith('./') || audioPath.startsWith('http') ? audioPath : `./${audioPath}`)
+    : `./audio/${encodeURIComponent(trackKey)}.mp3`;
+
+  // Always try the saved MP3 if listed in manifest or explicitly referenced in music_guide.json
+  if (audioPath || !availableTracks || availableTracks.size === 0 || hasSavedAudio(trackKey)) {
     const el = ensureAudioEl();
     currentKey = trackKey;
     usingBrowserFallback = false;
-    el.src = `./audio/${encodeURIComponent(trackKey)}.mp3`;
+    el.src = resolvedSrc;
     el.playbackRate = currentRate;
     try {
       await el.play();

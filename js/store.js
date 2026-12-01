@@ -499,6 +499,33 @@ class Store {
     return JSON.stringify(this.state, null, 2);
   }
 
+  /** Build a compact 1-tap shareable URL (#sync=...) for moving/merging progress across devices */
+  buildSyncUrl() {
+    const json = JSON.stringify(this.state);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}#sync=${b64}`;
+  }
+
+  static parseSyncHash(hash = window.location.hash) {
+    if (!hash || !hash.startsWith('#sync=')) return null;
+    try {
+      let b64 = hash.slice(6).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      if (!parsed || !Array.isArray(parsed.profiles) || !parsed.profiles.length) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
   importJson(raw) {
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.profiles) || !parsed.profiles.length) {

@@ -1,9 +1,8 @@
 // Main App Controller — Router, Top HUD, Responsive Nav, Right Rail, Modals, PWA Install & SW
 
 import { playChestOpen, playPop, setSfxEnabled } from './audio.js';
-import { cloudSync } from './cloud-sync.js';
+import { cloudSync, mergeStates } from './cloud-sync.js';
 import { getEraMeta, getRankForXp } from './eras-meta.js';
-import { saveFirebaseConfigOverride } from './firebase-config.js';
 import { openEraBossLesson, openPieceLesson } from './lesson.js';
 import { renderPip } from './mascot.js';
 import { store } from './store.js';
@@ -22,17 +21,15 @@ import { renderParentView } from './views/parent.js';
 import { renderPassportView } from './views/passport.js';
 import { renderPathView } from './views/path.js';
 import { renderQuestsShopView } from './views/quests.js';
-import { renderTimelineView } from './views/timeline.js';
 
 let guideData = null;
-let currentTab = 'path'; // 'path' | 'timeline' | 'quests' | 'passport' | 'parent'
+let currentTab = 'path'; // 'path' | 'quests' | 'passport' | 'parent'
 let deferredInstallPrompt = null;
 let installDismissed = false;
 
 const NAV_TABS = [
   { id: 'path', label: 'Quest', icon: '🎵' },
-  { id: 'timeline', label: 'Map', icon: '🗺️' },
-  { id: 'quests', label: 'Quests & Shop', shortLabel: 'Quests', icon: '🎯' },
+  { id: 'quests', label: 'Daily & Shop', shortLabel: 'Shop', icon: '🛍️' },
   { id: 'passport', label: 'Passport', icon: '🛂' },
   { id: 'parent', label: 'Parents', icon: '🔐' }
 ];
@@ -99,6 +96,10 @@ function openEraGuidebookModal(eraId) {
         </button>
       </div>
 
+      <div class="anchor-tags" style="margin-top:0;margin-bottom:14px;">
+        ${meta.anchors.map((a) => `<span class="anchor-tag">✨ ${escapeHtml(a)}</span>`).join('')}
+      </div>
+
       <div class="rich-text" style="font-size:16px;line-height:1.68;margin-bottom:18px;">
         ${renderMarkdown(era.overview)}
       </div>
@@ -113,7 +114,7 @@ function openEraGuidebookModal(eraId) {
       const timeEl = modal.querySelector('#guidebook-audio-time');
 
       ttsBtn?.addEventListener('click', () => {
-        toggleNarration(trackKey, textToRead);
+        toggleNarration(trackKey, textToRead, era.overview_audio || '');
       });
       seekEl?.addEventListener('input', (e) => {
         seekNarration(Number(e.target.value));
@@ -133,6 +134,63 @@ function openEraGuidebookModal(eraId) {
         }
       });
       modal.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', unsub));
+    }
+  );
+}
+
+async function shareSyncLink() {
+  const url = store.buildSyncUrl();
+  const profile = store.getActiveProfile();
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `Sync ${profile.name}'s Music Quest Progress`,
+        text: `Open this link on your other phone or tablet to sync ${profile.name}'s Music Quest progress!`,
+        url
+      });
+      return;
+    } catch {
+      // User cancelled share sheet or unsupported — fall through to clipboard
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('🔗 Sync link copied! Open it on your other device to merge progress.', 'success');
+  } catch {
+    window.prompt('Copy this link and open it on your other device:', url);
+  }
+}
+
+function checkIncomingSyncHash() {
+  const incoming = store.constructor.parseSyncHash(window.location.hash);
+  if (!incoming) return;
+  const active = incoming.profiles.find((p) => p.id === incoming.activeProfileId) || incoming.profiles[0];
+  const pieceCount = Object.keys(active.completedPieces || {}).length;
+
+  openModal(
+    `
+      <div class="modal-header">
+        <h2 style="font-size:22px;">📱 Sync Progress to This Device?</h2>
+        <button class="lesson-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+      <p style="font-size:15px;font-weight:700;color:var(--text-muted);margin-bottom:16px;">
+        Found saved progress for <strong>${active.avatar} ${escapeHtml(active.name)}</strong> (${pieceCount} pieces completed, ⚡ ${active.xp || 0} XP, 🔥 ${active.streak || 0}-day streak). Merge it into this device?
+      </p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button class="btn-3d btn-outline btn-sm" data-modal-close>Cancel</button>
+        <button class="btn-3d btn-green btn-sm" id="confirm-hash-sync-btn">✓ Merge Progress</button>
+      </div>
+    `,
+    (modal, close) => {
+      modal.querySelector('#confirm-hash-sync-btn')?.addEventListener('click', () => {
+        store.state = mergeStates(store.state, incoming);
+        store.save();
+        store.notify();
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        close();
+        showToast('✨ Progress merged onto this device!', 'success');
+        refreshAll();
+      });
     }
   );
 }
@@ -163,13 +221,15 @@ function openQuickProfileModal() {
       ? `
         <div style="margin-bottom:14px;">
           <button class="btn-3d btn-blue btn-sm btn-block" id="quick-google-signin">
-            ☁️ Sign in with Google to Sync Progress
+            🔵 Sign in with Google
           </button>
         </div>
       `
       : `
-        <div style="padding:10px 12px;border-radius:14px;background:var(--bg-soft);border:2px dashed var(--border-strong);font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:14px;">
-          ☁️ Want Google Login across devices? Set up free Firebase sync in <strong>Parent Hub</strong>!
+        <div style="margin-bottom:14px;">
+          <button class="btn-3d btn-blue btn-sm btn-block" id="quick-share-sync-btn">
+            📱 Sync Progress to Another Device
+          </button>
         </div>
       `;
 
@@ -236,6 +296,9 @@ function openQuickProfileModal() {
         close();
         refreshAll();
       });
+      modal.querySelector('#quick-share-sync-btn')?.addEventListener('click', async () => {
+        await shareSyncLink();
+      });
     }
   );
 }
@@ -284,7 +347,11 @@ function setTab(tabId) {
 
 function openGoogleSyncModal() {
   const sync = cloudSync.getSnapshot();
-  if (sync.configured && !sync.user) {
+  if (!sync.configured) {
+    shareSyncLink();
+    return;
+  }
+  if (!sync.user) {
     cloudSync.signInWithGoogle();
     return;
   }
@@ -292,66 +359,35 @@ function openGoogleSyncModal() {
   openModal(
     `
       <div class="modal-header">
-        <h2 style="font-size:22px;">☁️ Google Login &amp; Cloud Sync</h2>
+        <h2 style="font-size:22px;">☁️ Google Cloud Sync</h2>
         <button class="lesson-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
-      ${sync.user ? `
-        <div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:#f0fdf4;border:2px solid #86efac;margin-bottom:14px;">
-          ${sync.user.photoURL ? `<img src="${escapeHtml(sync.user.photoURL)}" alt="" style="width:42px;height:42px;border-radius:50%;" />` : '<span style="font-size:28px;">☁️</span>'}
-          <div>
-            <strong>${escapeHtml(sync.user.displayName)}</strong>
-            <div style="font-size:12px;font-weight:700;color:#15803d;">${escapeHtml(sync.user.email)}</div>
-            <div style="font-size:12px;color:var(--text-muted);font-weight:700;">
-              ${sync.lastSyncedAt ? `Synced at ${escapeHtml(sync.lastSyncedAt)}` : 'Connected'}
-            </div>
+      <div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:#f0fdf4;border:2px solid #86efac;margin-bottom:14px;">
+        ${sync.user.photoURL ? `<img src="${escapeHtml(sync.user.photoURL)}" alt="" style="width:42px;height:42px;border-radius:50%;" />` : '<span style="font-size:28px;">☁️</span>'}
+        <div>
+          <strong>${escapeHtml(sync.user.displayName)}</strong>
+          <div style="font-size:12px;font-weight:700;color:#15803d;">${escapeHtml(sync.user.email)}</div>
+          <div style="font-size:12px;color:var(--text-muted);font-weight:700;">
+            ${sync.lastSyncedAt ? `Synced at ${escapeHtml(sync.lastSyncedAt)}` : 'Connected'}
           </div>
         </div>
-        <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button class="btn-3d btn-green btn-sm" id="modal-sync-now">🔄 Sync Now</button>
-          <button class="btn-3d btn-outline btn-sm" id="modal-signout">Sign Out</button>
-        </div>
-      ` : `
-        <p style="font-size:14px;font-weight:700;color:var(--text-muted);margin-bottom:12px;">
-          Sync your child's streaks, XP, completed pieces, and Pip outfits across Android phone, tablet, and laptop using a free Firebase project (see <code>FIREBASE_SETUP.md</code>).
-        </p>
-        <textarea
-          id="modal-fb-cfg"
-          class="form-control"
-          rows="4"
-          placeholder='Paste your firebaseConfig JSON here: {"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
-          style="font-family:monospace;font-size:12px;margin-bottom:12px;"
-        ></textarea>
-        <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button class="btn-3d btn-outline btn-sm" data-modal-close>Later</button>
-          <button class="btn-3d btn-blue btn-sm" id="modal-save-fb-cfg">Save &amp; Sign in with Google</button>
-        </div>
-      `}
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button class="btn-3d btn-green btn-sm" id="modal-sync-now">🔄 Sync Now</button>
+        <button class="btn-3d btn-outline btn-sm" id="modal-signout">Sign Out</button>
+      </div>
     `,
     (modal, close) => {
       modal.querySelector('#modal-sync-now')?.addEventListener('click', async () => {
-        playPop();
         await cloudSync.pushNow();
         showToast('☁️ Synced!', 'success');
         close();
         refreshAll();
       });
       modal.querySelector('#modal-signout')?.addEventListener('click', async () => {
-        playPop();
         await cloudSync.signOut();
         close();
         refreshAll();
-      });
-      modal.querySelector('#modal-save-fb-cfg')?.addEventListener('click', async () => {
-        const raw = (modal.querySelector('#modal-fb-cfg')?.value || '').trim();
-        try {
-          saveFirebaseConfigOverride(JSON.parse(raw));
-          await cloudSync.init();
-          close();
-          await cloudSync.signInWithGoogle();
-          refreshAll();
-        } catch (err) {
-          showToast(err?.message || 'Paste valid Firebase JSON with apiKey, authDomain, and projectId.');
-        }
       });
     }
   );
@@ -473,7 +509,7 @@ function renderRightRail() {
         <div class="progress-fill" style="width:${overallPct}%;"></div>
       </div>
       <button class="quiet-pill-btn ${sync.user ? 'done' : ''}" id="rail-google-sync-btn" style="width:100%;justify-content:center;">
-        ${sync.user ? `☁️ Synced (${escapeHtml(sync.user.displayName.split(' ')[0])})` : '☁️ Google Sync'}
+        ${sync.user ? `☁️ Synced (${escapeHtml(sync.user.displayName.split(' ')[0])})` : sync.configured ? '🔵 Sign in with Google' : '📱 Sync to Another Device'}
       </button>
     </div>
 
@@ -575,8 +611,6 @@ function renderMainView() {
 
   if (currentTab === 'path') {
     renderPathView(main, guideData, actions);
-  } else if (currentTab === 'timeline') {
-    renderTimelineView(main, guideData, actions);
   } else if (currentTab === 'quests') {
     renderQuestsShopView(main, guideData, actions);
   } else if (currentTab === 'passport') {
@@ -635,6 +669,7 @@ async function init() {
     guideData = await res.json();
     store.setGuide(guideData);
     refreshAll();
+    checkIncomingSyncHash();
   } catch (err) {
     const main = document.getElementById('main-content');
     if (main) {

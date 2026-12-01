@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 *.mp3.tmp
+.env
+.env.local
+samples/

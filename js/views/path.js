@@ -82,6 +82,7 @@ export function renderPathView(container, guide, actions) {
       </div>
     `;
   } else {
+    let insertedModernDivider = false;
     mainContentHtml = guide.eras.map((era, eraIdx) => {
       const meta = getEraMeta(era.id);
       const doneCount = era.pieces.filter((p) => profile.completedPieces[p.id]).length;
@@ -90,6 +91,14 @@ export function renderPathView(container, guide, actions) {
       const bossDone = !!profile.bossCompleted[era.id];
       const chestNeeded = Math.min(era.pieces.length, Math.max(1, Math.ceil(era.pieces.length * 0.5)));
       const isExpanded = expandedEras.has(era.id);
+
+      let sectionDividerHtml = '';
+      if (eraIdx === 0) {
+        sectionDividerHtml = `<div class="era-group-heading">🏛️ Classical Music Timeline • 500 AD – Present</div>`;
+      } else if (era.category !== 'Classical Music' && !insertedModernDivider) {
+        insertedModernDivider = true;
+        sectionDividerHtml = `<div class="era-group-heading">🎬 Film Scores &amp; Musical Comedy</div>`;
+      }
 
       const circlesHtml = era.pieces.map((piece, idx) => {
         const done = !!profile.completedPieces[piece.id];
@@ -129,6 +138,7 @@ export function renderPathView(container, guide, actions) {
       }).join('');
 
       return `
+        ${sectionDividerHtml}
         <section class="unit-section unit-card" id="era-unit-${escapeHtml(era.id)}">
           <div class="unit-banner" style="--unit-color:${meta.color};--unit-dark:${meta.dark};">
             <div class="unit-banner-info">

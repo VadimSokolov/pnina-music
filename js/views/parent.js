@@ -3,7 +3,6 @@
 import { playPop, setSfxEnabled } from '../audio.js';
 import { cloudSync } from '../cloud-sync.js';
 import { AVATAR_CHOICES } from '../eras-meta.js';
-import { clearFirebaseConfigOverride, saveFirebaseConfigOverride } from '../firebase-config.js';
 import { store } from '../store.js';
 import { setTtsRate } from '../tts.js';
 import { escapeHtml, showToast } from '../utils.js';
@@ -106,25 +105,17 @@ export function renderParentView(container, guide, actions) {
           </p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <button class="btn-3d btn-blue btn-sm" id="cloud-signin-btn">🔵 Sign in with Google</button>
-            <button class="btn-3d btn-outline btn-sm" id="cloud-clear-cfg-btn">Reset Firebase Config</button>
           </div>
           ${sync.errorMsg ? `<p style="color:var(--red-dark);font-size:13px;font-weight:800;margin-top:8px;">⚠️ ${escapeHtml(sync.errorMsg)}</p>` : ''}
         </div>
       `
       : `
-        <div class="card" style="background:#f8fafc;">
-          <h3 style="font-size:18px;margin-bottom:6px;">☁️ Enable Google Login (Free Cross-Device Sync)</h3>
-          <p style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:10px;">
-            Right now progress saves locally on this device. To enable <strong>Sign in with Google</strong> across phones, tablets, and laptops for $0/month, follow the 5-minute guide in <code>FIREBASE_SETUP.md</code> and paste your Firebase Web Config JSON below (or inside <code>js/firebase-config.js</code> before deploying):
+        <div class="card" style="background:linear-gradient(135deg,#eef9ff,#f5ffec);border-color:#bae6fd;">
+          <h3 style="font-size:18px;margin-bottom:6px;">📱 Sync Progress to Another Device</h3>
+          <p style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:12px;">
+            Moving between a phone, tablet, or laptop? Tap below to send or copy a 1-tap sync link — no account or password needed!
           </p>
-          <textarea
-            id="firebase-cfg-textarea"
-            class="form-control"
-            rows="4"
-            placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
-            style="font-family:monospace;font-size:12px;margin-bottom:8px;"
-          ></textarea>
-          <button class="btn-3d btn-blue btn-sm" id="save-firebase-cfg-btn">Save Firebase Config &amp; Enable Google Login</button>
+          <button class="btn-3d btn-blue btn-sm" id="parent-share-sync-btn">🔗 Share / Copy 1-Tap Sync Link</button>
         </div>
       `;
 
@@ -184,9 +175,9 @@ export function renderParentView(container, guide, actions) {
 
         <div class="toggle-row">
           <div>
-            <strong>Playful Sound Effects</strong>
+            <strong>Celebration Chimes</strong>
             <div style="font-size:13px;color:var(--text-muted);font-weight:700;">
-              Musical chimes for checking off clues, answering quizzes, and opening chests.
+              Short musical chimes for quiz answers, chests, and finished lessons (UI clicks are always silent).
             </div>
           </div>
           <label class="switch">
@@ -197,9 +188,9 @@ export function renderParentView(container, guide, actions) {
 
         <div class="toggle-row">
           <div>
-            <strong>Read-Aloud (Text-to-Speech) Speed</strong>
+            <strong>Concert Narrator Speed</strong>
             <div style="font-size:13px;color:var(--text-muted);font-weight:700;">
-              Adjust narration speed for era overviews and concert-lecture stories.
+              Adjust playback speed for era stories and piece narrations.
             </div>
           </div>
           <select id="select-tts-rate" class="form-control" style="width:auto;">
@@ -267,24 +258,6 @@ export function renderParentView(container, guide, actions) {
           <button type="submit" class="btn-3d btn-green btn-sm">+ Add Profile</button>
         </form>
       </div>
-
-      <!-- Optional Parent PIN & Progress Backup -->
-      <div class="card">
-        <h3 style="font-size:18px;margin-bottom:10px;">💾 Parent PIN &amp; Progress Backup</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;">
-          <input type="password" inputmode="numeric" maxlength="4" id="parent-pin-input" class="form-control" style="max-width:210px;" placeholder="Optional 4-digit PIN" value="${escapeHtml(settings.parentPin || '')}" />
-          <button class="btn-3d btn-outline btn-sm" id="save-pin-btn">Save PIN</button>
-          <span style="font-size:12px;color:var(--text-muted);font-weight:700;">Leave blank to use quick math check.</span>
-        </div>
-
-        <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:2px solid var(--border);">
-          <button class="btn-3d btn-blue btn-sm" id="export-backup-btn">⬇️ Download Progress Backup</button>
-          <label class="btn-3d btn-outline btn-sm" style="cursor:pointer;">
-            ⬆️ Restore Backup JSON
-            <input type="file" id="import-backup-input" accept="application/json" class="hidden" />
-          </label>
-        </div>
-      </div>
     </div>
   `;
 
@@ -308,23 +281,26 @@ export function renderParentView(container, guide, actions) {
     actions.refreshAll();
   });
 
-  container.querySelector('#cloud-clear-cfg-btn')?.addEventListener('click', () => {
-    clearFirebaseConfigOverride();
-    showToast('Local Firebase config cleared.');
-    actions.refreshAll();
-  });
-
-  container.querySelector('#save-firebase-cfg-btn')?.addEventListener('click', async () => {
-    const raw = (container.querySelector('#firebase-cfg-textarea')?.value || '').trim();
+  container.querySelector('#parent-share-sync-btn')?.addEventListener('click', async () => {
+    const url = store.buildSyncUrl();
+    const p = store.getActiveProfile();
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Sync ${p.name}'s Music Quest Progress`,
+          text: `Open this link on your other device to merge ${p.name}'s Music Quest progress!`,
+          url
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
     try {
-      const parsed = JSON.parse(raw);
-      saveFirebaseConfigOverride(parsed);
-      await cloudSync.init();
-      playPop();
-      showToast('☁️ Firebase connected! Tap "Sign in with Google" to sync.', 'success');
-      actions.refreshAll();
-    } catch (err) {
-      showToast(err?.message || 'Paste valid JSON with apiKey, authDomain, and projectId.');
+      await navigator.clipboard.writeText(url);
+      showToast('🔗 1-Tap Sync Link copied! Open it on your other device.', 'success');
+    } catch {
+      window.prompt('Copy this sync link and open it on your other device:', url);
     }
   });
 
@@ -404,42 +380,5 @@ export function renderParentView(container, guide, actions) {
         actions.refreshAll();
       }
     });
-  });
-
-  container.querySelector('#save-pin-btn')?.addEventListener('click', () => {
-    const pin = container.querySelector('#parent-pin-input').value.trim();
-    if (pin && !/^\d{4}$/.test(pin)) {
-      showToast('PIN must be exactly 4 digits (or leave blank).');
-      return;
-    }
-    store.updateParentSettings({ parentPin: pin });
-    showToast(pin ? '🔐 4-digit Parent PIN saved!' : 'Switched back to quick math gate.');
-  });
-
-  container.querySelector('#export-backup-btn')?.addEventListener('click', () => {
-    const blob = new Blob([store.exportJson()], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `music-quest-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('💾 Progress backup downloaded!');
-  });
-
-  container.querySelector('#import-backup-input')?.addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        store.importJson(String(reader.result));
-        showToast('✅ Backup restored successfully!', 'success');
-        actions.refreshAll();
-      } catch {
-        showToast('Could not read that backup file.');
-      }
-    };
-    reader.readAsText(file);
   });
 }

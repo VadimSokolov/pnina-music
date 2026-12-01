@@ -39,17 +39,10 @@ function playTone(freq, startOffset, duration, type = 'triangle', gainPeak = 0.1
   osc.stop(now + duration + 0.02);
 }
 
-export function playPop() {
-  playTone(520, 0, 0.08, 'sine', 0.1);
-}
+// Silent for UI clicks & clue taps so nothing ever beeps over the music!
+export function playPop() {}
 
-/** Ascending pentatonic chime when checking off Listen For clues */
-export function playClueDing(stepIndex = 0) {
-  const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-  const note = scale[stepIndex % scale.length];
-  playTone(note, 0, 0.16, 'triangle', 0.14);
-  playTone(note * 1.5, 0.05, 0.18, 'sine', 0.08);
-}
+export function playClueDing() {}
 
 /** Cheerful Duolingo-style two-note chime for correct answers */
 export function playCorrect() {

@@ -414,6 +414,8 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       if (onComplete) onComplete();
     }
     renderStage();
+    const scroller = overlay.querySelector('#lesson-body-scroll');
+    if (scroller) scroller.scrollTop = 0;
   }
 
   function findNextPieceInGuide() {
@@ -428,15 +430,18 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       stopSpeaking();
     }
     state.stage = nextStage;
-    // Automatically expand Video drawer on Stage 1 (Listen), gently collapse on Story/Quiz
+    // Automatically expand Video drawer on Stage 1 (Listen), collapse cleanly on Story/Quiz
     // while keeping the YouTube audio streaming completely uninterrupted!
     if (nextStage === 1) {
       state.videoOpen = true;
     } else if (nextStage === 2 || nextStage === 3) {
       state.videoOpen = false;
     }
+    if (deckEl) deckEl.classList.toggle('compact-quiz', nextStage === 2);
     updateVideoDrawer();
     renderStage();
+    const scroller = overlay.querySelector('#lesson-body-scroll');
+    if (scroller) scroller.scrollTop = 0;
   }
 
   function renderStage() {
@@ -485,6 +490,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       const textToRead = `${piece.title} by ${piece.composer}. ${piece.lecture}`;
 
       overlay.dataset.ttsKey = storyTrackKey;
+      overlay.dataset.ttsAudio = piece.lecture_audio || '';
       overlay.dataset.ttsText = textToRead;
 
       bodyHtml = `
@@ -550,6 +556,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       const cluesTextForTts = `Listen for these ${clues.length} clues in ${piece.title}. ` +
         clues.map((c, i) => `Clue ${i + 1}: ${c.label}. ${c.detail}`).join(' ');
       overlay.dataset.ttsKey = cluesTrackKey;
+      overlay.dataset.ttsAudio = piece.clues_audio || '';
       overlay.dataset.ttsText = cluesTextForTts;
 
       bodyHtml = `
@@ -748,7 +755,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
 
     // Wire stage-specific events (persistent deck events stay attached!)
     bodySlot?.querySelector('[data-tts-toggle]')?.addEventListener('click', () => {
-      toggleNarration(overlay.dataset.ttsKey || '', overlay.dataset.ttsText || '');
+      toggleNarration(overlay.dataset.ttsKey || '', overlay.dataset.ttsText || '', overlay.dataset.ttsAudio || '');
     });
     bodySlot?.querySelector('[data-narrator-seek]')?.addEventListener('input', (e) => {
       seekNarration(Number(e.target.value));
