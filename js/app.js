@@ -102,12 +102,8 @@ function openEraGuidebookModal(eraId) {
         ${meta.anchors.map((a) => `<span class="anchor-tag">✨ ${escapeHtml(a)}</span>`).join('')}
       </div>
 
-      <div class="rich-text" style="font-size:16px;line-height:1.68;margin-bottom:18px;">
+      <div class="rich-text" style="font-size:16px;line-height:1.68;margin-bottom:4px;">
         ${renderMarkdown(era.overview)}
-      </div>
-
-      <div style="display:flex;justify-content:flex-end;gap:10px;">
-        <button class="btn-3d btn-green" data-modal-close>Got it! Let's Listen 🎵</button>
       </div>
     `,
     (modal) => {
