@@ -25,9 +25,11 @@ Read this file before making any edits to this repository.
 
 ## 3. Curriculum & Content Boundaries
 
+- **Original curriculum reference (Miss P'nina's Google Doc):** `https://docs.google.com/document/d/1xlzrYcaTXLYL7WleAyq7aGtPPwvFaU5vgCWKO7SeyXw/edit?usp=sharing`
 - Currently contains **9 eras / 88 pieces** (Medieval has 4 pieces: Gregorian Chant, Hildegard von Bingen, Pérotin, Saltarello; plus Renaissance through Film Scores & Musical Comedy).
 - **Do NOT invent or add** `pop-music`, `musicals`, or `non-western` eras unless Miss P'nina explicitly provides the pieces.
 - **Do NOT re-add** the outdated YouTube playlist URL (`PLMX9YvOddw8I`) or `playlist_position` fields.
+- **YouTube Music compatibility:** YouTube and YouTube Music share the same `youtube_id`. Adding `youtube_id` to a piece in `music_guide.yaml` and running `yaml_to_json.py` automatically wires both the built-in player and the `▶ YT Music` button.
 
 ## 4. Architecture & UX Invariants
 
@@ -39,5 +41,12 @@ Read this file before making any edits to this repository.
   - Uses YouTube IFrame Player API by default (with custom ▶/⏸, `↺ 15s`, `15s ↻`, seek bar, collapsible `🎬 Video` drawer, and `▶ YT Music` button), and automatically switches to native HTML5 `<audio>` if a piece defines `audio_url` in `music_guide.yaml`.
   - Auto-pauses Music when Concert Narrator starts, and vice versa (`setBeforePlayHook` / `setNarratorBeforePlayHook`).
   - Resets `#lesson-body-scroll` to `scrollTop = 0` on stage/question changes; collapses to a 1-row bar during `3. Quiz`.
+- **Narrator Controls (`js/tts.js`):** Reads explicit MP3 paths (`overview_audio`, `lecture_audio`, `clues_audio`) from `music_guide.json`. Play/Pause toggles cleanly and resumes from the current timestamp (never re-triggering speech on Pause).
 - **Audio & Feedback:** UI clicks (`playPop`) and clue taps (`playClueDing`) in `js/audio.js` MUST stay silent so nothing beeps over the music.
-- **Optional Login & Sync:** Login is strictly optional — never gate the app behind a sign-in screen. Do not show developer Firebase JSON setup textareas or `Parent PIN & Progress Backup` cards in Parent Hub. Cross-device sync uses a 1-tap share link (`#sync=...`) by default, and automatically upgrades to 1-click Google Sign-In if the site owner fills in `js/firebase-config.js` (`FIREBASE_SETUP.md`). Profile resets stamp `resetAt` so cloud merges respect deliberate resets.
+- **Optional Login & Sync:** Login is strictly optional — never gate the app behind a sign-in screen. Do not show developer Firebase JSON setup textareas or `Parent PIN & Progress Backup` cards in Parent Hub. Cross-device sync uses a 1-tap share link (`#sync=...`) by default, and automatically upgrades to 1-click Google Sign-In if the site owner fills in `js/firebase-config.js` (`FIREBASE_SETUP.md`). Profile resets (in Parent Hub → Kid Profiles → Reset) stamp `resetAt` so cloud merges respect deliberate resets.
+
+## 5. Verification Before Pushing
+
+- Syntax-check all JS files (`for f in sw.js js/*.js js/views/*.js; do node --check "$f"; done`).
+- Verify `.env.local`, `.env`, and `samples/` are never staged or committed.
+- For UI changes, visually test both Desktop (`1280×800`) and Mobile (`390×844`) viewports in headless Chrome (checking for zero console errors, zero 404s, zero horizontal overflow, unclipped `START` badge, and clean Quiz/Lesson layouts).
