@@ -29,7 +29,7 @@ export function renderTimelineView(container, guide, actions) {
         </div>
 
         <div class="anchor-tags">
-          ${meta.anchors.map((a) => `<span class="anchor-tag">✨ ${escapeHtml(a)}</span>`).join('')}
+          ${meta.anchors.map((a) => `<span class="anchor-tag">${escapeHtml(a)}</span>`).join('')}
         </div>
 
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">

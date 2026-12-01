@@ -99,7 +99,7 @@ function openEraGuidebookModal(eraId) {
       </div>
 
       <div class="anchor-tags" style="margin-top:0;margin-bottom:14px;">
-        ${meta.anchors.map((a) => `<span class="anchor-tag">✨ ${escapeHtml(a)}</span>`).join('')}
+        ${meta.anchors.map((a) => `<span class="anchor-tag">${escapeHtml(a)}</span>`).join('')}
       </div>
 
       <div class="rich-text" style="font-size:16px;line-height:1.68;margin-bottom:4px;">
