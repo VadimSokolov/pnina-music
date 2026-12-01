@@ -568,7 +568,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
 
       footerHtml = `
         <button class="btn-3d btn-green btn-block" id="story-to-listen-btn">
-          🎧 Listen &amp; Spot Clues →
+          🎧 Listen &amp; Clues →
         </button>
       `;
     }
@@ -629,7 +629,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       footerHtml = `
         <button class="btn-3d btn-outline btn-sm" id="listen-back-btn">← Story</button>
         <button class="btn-3d btn-green" id="listen-next-btn">
-          🕵️ Start Ear Detective Quiz →
+          🕵️ Start Quiz →
         </button>
       `;
     }
