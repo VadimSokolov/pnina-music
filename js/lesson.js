@@ -320,6 +320,22 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       closeLesson();
       return;
     }
+    if (state.stage === 0 && !state.showFullStory) {
+      if (e.key === 'ArrowRight') {
+        if (state.biteIdx < storyBites.length - 1) {
+          state.biteIdx += 1;
+          renderStage();
+        } else {
+          goToStage(1);
+        }
+        return;
+      }
+      if (e.key === 'ArrowLeft' && state.biteIdx > 0) {
+        state.biteIdx -= 1;
+        renderStage();
+        return;
+      }
+    }
     if (state.stage === 2 && !state.checked && ['1', '2', '3', '4'].includes(e.key)) {
       const idx = Number(e.key) - 1;
       const currentItem = state.quizQueue[state.quizPos];
@@ -522,40 +538,37 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
               <input type="range" min="0" max="${navState.currentKey === storyTrackKey && navState.duration > 0 ? navState.duration : 100}" value="${navState.currentKey === storyTrackKey ? navState.currentTime : 0}" step="0.5" class="narrator-seek" data-narrator-seek aria-label="Narration progress" />
             </div>
             <button class="quiet-pill-btn" id="toggle-full-story-btn">
-              ${state.showFullStory ? 'Bite View' : 'Full Story'}
+              ${state.showFullStory ? 'Cards' : 'All'}
             </button>
           </div>
 
-          <div class="pip-dialogue">
-            <div class="pip-avatar-box">
-              ${renderPip({ mood: 'happy', equipped: profile.equippedOutfits, size: 78 })}
+          <div class="story-card-full rich-text" id="story-swipe-card">
+            <div class="story-card-header">
+              <span style="font-size:12px;font-weight:900;text-transform:uppercase;color:${meta.dark};">
+                ${state.showFullStory ? 'Full Concert Story' : `Part ${state.biteIdx + 1} of ${storyBites.length}`}
+              </span>
+              ${!state.showFullStory && storyBites.length > 1 ? `<span class="story-swipe-hint">← Swipe →</span>` : ''}
             </div>
-            <div class="speech-bubble rich-text">
-              <div style="font-size:12px;font-weight:900;text-transform:uppercase;color:${meta.dark};margin-bottom:6px;">
-                ${meta.icon} ${escapeHtml(era.name)} (${escapeHtml(piece.year || '')}) •
-                ${state.showFullStory ? 'Full Concert Story' : `Story Bite ${state.biteIdx + 1} of ${storyBites.length}`}
-              </div>
-              ${renderMarkdown(state.showFullStory ? piece.lecture : currentBite)}
-            </div>
+            ${renderMarkdown(state.showFullStory ? piece.lecture : currentBite)}
           </div>
 
           ${!state.showFullStory && storyBites.length > 1 ? `
-            <div class="story-bite-dots" aria-label="Story bite progress">
-              ${storyBites.map((_, i) => `
-                <button class="bite-dot ${i === state.biteIdx ? 'active' : i < state.biteIdx ? 'done' : ''}" data-bite-dot="${i}" aria-label="Story part ${i + 1}"></button>
-              `).join('')}
+            <div class="story-swipe-bar" aria-label="Story part navigation">
+              <button class="story-nav-arrow" id="story-prev-arrow" ${state.biteIdx === 0 ? 'disabled' : ''} aria-label="Previous story part">‹</button>
+              <div class="story-bite-dots">
+                ${storyBites.map((_, i) => `
+                  <button class="bite-dot ${i === state.biteIdx ? 'active' : i < state.biteIdx ? 'done' : ''}" data-bite-dot="${i}" aria-label="Story part ${i + 1}"></button>
+                `).join('')}
+              </div>
+              <button class="story-nav-arrow" id="story-next-arrow" aria-label="Next story part">›</button>
             </div>
           ` : ''}
         </div>
       `;
 
-      const isLastBite = state.showFullStory || state.biteIdx >= storyBites.length - 1;
       footerHtml = `
-        <button class="btn-3d btn-outline btn-sm" id="story-prev-btn" ${state.biteIdx === 0 || state.showFullStory ? 'disabled' : ''}>
-          ← Back
-        </button>
-        <button class="btn-3d btn-green" id="story-next-btn">
-          ${isLastBite ? '🎧 Listen & Spot Clues →' : 'Next Story Bite →'}
+        <button class="btn-3d btn-green btn-block" id="story-to-listen-btn">
+          🎧 Listen &amp; Spot Clues →
         </button>
       `;
     }
@@ -776,32 +789,64 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       seekNarration(Number(e.target.value));
     });
 
-    // Stage 0
+    // Stage 0 — Phone-first touch swipe + dots + desktop arrows + 1-tap Listen CTA
     bodySlot?.querySelector('#toggle-full-story-btn')?.addEventListener('click', () => {
-      playPop();
       state.showFullStory = !state.showFullStory;
       renderStage();
     });
     bodySlot?.querySelectorAll('[data-bite-dot]').forEach((dot) => {
       dot.addEventListener('click', () => {
-        playPop();
         state.biteIdx = Number(dot.dataset.biteDot);
         renderStage();
       });
     });
-    footerSlot?.querySelector('#story-prev-btn')?.addEventListener('click', () => {
-      playPop();
-      state.biteIdx = Math.max(0, state.biteIdx - 1);
-      renderStage();
+    bodySlot?.querySelector('#story-prev-arrow')?.addEventListener('click', () => {
+      if (state.biteIdx > 0) {
+        state.biteIdx -= 1;
+        renderStage();
+      }
     });
-    footerSlot?.querySelector('#story-next-btn')?.addEventListener('click', () => {
-      playPop();
-      if (!state.showFullStory && state.biteIdx < storyBites.length - 1) {
+    bodySlot?.querySelector('#story-next-arrow')?.addEventListener('click', () => {
+      if (state.biteIdx < storyBites.length - 1) {
         state.biteIdx += 1;
         renderStage();
       } else {
         goToStage(1);
       }
+    });
+    const swipeCard = bodySlot?.querySelector('#story-swipe-card');
+    if (swipeCard && !state.showFullStory) {
+      let startX = 0;
+      let startY = 0;
+      swipeCard.addEventListener('touchstart', (e) => {
+        const t = e.changedTouches?.[0];
+        if (!t) return;
+        startX = t.clientX;
+        startY = t.clientY;
+      }, { passive: true });
+      swipeCard.addEventListener('touchend', (e) => {
+        const t = e.changedTouches?.[0];
+        if (!t) return;
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        // Horizontal swipe threshold (42px, clearly more horizontal than vertical scroll)
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (dx < 0) {
+            if (state.biteIdx < storyBites.length - 1) {
+              state.biteIdx += 1;
+              renderStage();
+            } else {
+              goToStage(1);
+            }
+          } else if (dx > 0 && state.biteIdx > 0) {
+            state.biteIdx -= 1;
+            renderStage();
+          }
+        }
+      }, { passive: true });
+    }
+    footerSlot?.querySelector('#story-to-listen-btn')?.addEventListener('click', () => {
+      goToStage(1);
     });
 
     // Stage 1

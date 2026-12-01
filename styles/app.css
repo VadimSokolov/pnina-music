@@ -1547,7 +1547,56 @@ img { max-width: 100%; display: block; }
   color: var(--text-strong);
 }
 
-/* Mascot Speech Bubble (Story Bites) */
+/* Full-width Phone-First Swipeable Story Card */
+.story-card-full {
+  width: 100%;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  padding: 18px 20px;
+  font-size: 16.5px;
+  line-height: 1.65;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  touch-action: pan-y;
+  user-select: none;
+}
+.story-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.story-swipe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 2px;
+}
+.story-swipe-hint {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+.story-nav-arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 800;
+  display: none;
+  place-items: center;
+}
+.story-nav-arrow:disabled { opacity: 0.3; cursor: default; }
+@media (min-width: 720px) {
+  .story-nav-arrow { display: grid; }
+}
+
+/* Mascot Speech Bubble */
 .pip-dialogue {
   display: flex;
   align-items: flex-start;
