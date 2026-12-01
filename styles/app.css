@@ -1259,45 +1259,174 @@ img { max-width: 100%; display: block; }
   gap: 16px;
 }
 
-/* Docked Mini Listening Bar — sits cleanly above lesson scroll area, NEVER covers video! */
+/* Seamless Persistent Music Player Deck (survives stage transitions — zero reload!) */
 .lesson-mini-dock {
   flex-shrink: 0;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   background: #fff;
 }
-.sticky-listen-bar {
+.music-deck {
   max-width: 720px;
   margin: 0 auto;
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.music-deck-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
 }
-.sticky-listen-info {
+.music-deck-info {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 185px;
   flex: 1 1 185px;
 }
-.sticky-listen-thumb {
-  width: 46px;
-  height: 34px;
+.music-deck-thumb-wrap {
+  position: relative;
+  width: 48px;
+  height: 36px;
   border-radius: 8px;
-  object-fit: cover;
+  overflow: hidden;
   background: #1e293b;
   flex-shrink: 0;
 }
-.sticky-listen-actions {
+.sticky-listen-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.eq-bars {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  padding-bottom: 7px;
+}
+.music-deck.is-playing .eq-bars { display: flex; }
+.eq-bars span {
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--green);
+  animation: eqBounce 0.7s ease-in-out infinite;
+}
+.eq-bars span:nth-child(2) { animation-delay: 0.18s; }
+.eq-bars span:nth-child(3) { animation-delay: 0.34s; }
+
+@keyframes eqBounce {
+  0%, 100% { height: 5px; }
+  50% { height: 18px; }
+}
+
+.music-deck-controls {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.play-circle-btn {
+  width: 42px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--green-dark);
+  border-bottom: 4px solid var(--green-dark);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+.play-circle-btn:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+.skip-btn {
+  padding: 5px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: #fff;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.skip-btn:hover { background: var(--bg-soft); color: var(--text-strong); }
+
+.music-scrub-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.music-scrub {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.music-time {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.music-deck-error {
+  font-size: 12px;
+  font-weight: 700;
+  color: #b45309;
+  background: #fffbeb;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+/* Smooth Collapsible YouTube Video Stage (stays mounted so music NEVER interrupts!) */
+.yt-stage-drawer {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0f172a;
+  transition: height 0.25s ease, margin-top 0.25s ease;
+  height: 220px;
+  margin-top: 4px;
+}
+@media (max-width: 560px) {
+  .yt-stage-drawer { height: 190px; }
+}
+/* Collapsed keeps a tiny zero-visual footprint while preserving uninterrupted audio */
+.yt-stage-drawer.collapsed {
+  height: 0;
+  margin-top: 0;
+  pointer-events: none;
+}
+.yt-stage-drawer iframe,
+.yt-stage-drawer > div {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.sticky-listen-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-wrap: wrap;
 }
 .btn-ytmusic {

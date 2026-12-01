@@ -12,6 +12,11 @@ let currentTime = 0;
 let duration = 0;
 let availableTracks = null; // Set<string> loaded from ./audio/manifest.json
 let listeners = new Set();
+let beforePlayHook = null;
+
+export function setNarratorBeforePlayHook(fn) {
+  beforePlayHook = fn;
+}
 
 export async function loadNarrationManifest(force = false) {
   if (availableTracks && !force) return availableTracks;
@@ -187,6 +192,7 @@ export async function toggleNarration(trackKey, fallbackText = '') {
 
   // 2. If this exact saved MP3 track is paused -> resume smoothly from current timestamp!
   if (!usingBrowserFallback && audioEl && currentKey === trackKey && audioEl.src && audioEl.paused) {
+    if (beforePlayHook) beforePlayHook();
     audioEl.playbackRate = currentRate;
     try {
       await audioEl.play();
@@ -198,6 +204,7 @@ export async function toggleNarration(trackKey, fallbackText = '') {
 
   // 3. Otherwise switch to the requested track
   stopSpeaking();
+  if (beforePlayHook) beforePlayHook();
   await loadNarrationManifest();
 
   // Always try the saved MP3 if listed in manifest (or if manifest wasn't loaded yet)

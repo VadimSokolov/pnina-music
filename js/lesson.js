@@ -1,8 +1,11 @@
 // Full-Screen Duolingo-Style 4-Step Interactive Piece Lesson & Era Boss Challenge
+// Features a Persistent Seamless Music Player Deck (YouTube IFrame API + native MP3 hybrid)
+// that keeps playing uninterrupted across Story Bites, Listen-For Clues, and the Quiz!
 
 import { playClueDing, playCorrect, playFanfare, playPop, playTryAgain } from './audio.js';
 import { getEraMeta } from './eras-meta.js';
 import { renderPip } from './mascot.js';
+import { musicPlayer } from './music-player.js';
 import { generateEraBossQuiz, generatePieceQuiz } from './quiz.js';
 import { store } from './store.js';
 import {
@@ -10,6 +13,7 @@ import {
   getNarratorState,
   onTtsChange,
   seekNarration,
+  setNarratorBeforePlayHook,
   stopSpeaking,
   toggleNarration
 } from './tts.js';
@@ -19,6 +23,7 @@ let activeCleanup = null;
 
 export function closeLesson() {
   stopSpeaking();
+  musicPlayer.destroy();
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
@@ -33,8 +38,8 @@ export function closeLesson() {
 
 /**
  * Launch the 4-step interactive Lesson for a single piece:
- * Stage 0: Story Bites + Read-Aloud
- * Stage 1: Embedded YouTube Player + Interactive "Listen For" Detective Clues
+ * Stage 0: Story Bites + Pre-Generated Concert Narrator
+ * Stage 1: Active Listening + Interactive "Listen For" Detective Clues
  * Stage 2: Ear Detective Quiz (with Duolingo mastery retry!)
  * Stage 3: Celebration & Rewards
  */
@@ -53,6 +58,10 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
   const tracks = [
     {
       label: piece.additional_tracks?.length ? 'Main Track' : piece.title,
+      pieceTitle: piece.title,
+      composer: piece.composer,
+      eraName: era.name,
+      audio_url: piece.audio_url || '',
       youtube_id: piece.youtube_id,
       youtube_url: piece.youtube_url,
       youtube_music_url: piece.youtube_music_url,
@@ -63,6 +72,10 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     },
     ...(piece.additional_tracks || []).map((t, i) => ({
       label: t.video_title || `Bonus Track ${i + 2}`,
+      pieceTitle: t.video_title || piece.title,
+      composer: piece.composer,
+      eraName: era.name,
+      audio_url: t.audio_url || '',
       youtube_id: t.youtube_id,
       youtube_url: t.youtube_url,
       youtube_music_url: t.youtube_music_url,
@@ -78,7 +91,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     biteIdx: 0,
     trackIdx: 0,
     showFullStory: false,
-    // Quiz state (with Duolingo-style retry queue for missed questions)
+    videoOpen: false, // Collapsed cleanly on Story, auto-expands on Listen, toggleable anytime!
     quizQueue: questions.map((q, idx) => ({ q, origIdx: idx, isRetry: false })),
     quizPos: 0,
     selectedOpt: null,
@@ -89,6 +102,161 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     rewards: null
   };
 
+  // Smart auto-handoff: never let Concert Narrator and Music talk over each other!
+  musicPlayer.setBeforePlayHook(() => stopSpeaking());
+  setNarratorBeforePlayHook(() => {
+    if (musicPlayer.isPlaying || musicPlayer.isBuffering) musicPlayer.pause();
+  });
+
+  // Build persistent lesson shell ONCE so the Music Player Deck NEVER reloads across steps!
+  const settings = store.getParentSettings();
+  const initialTrack = tracks[0];
+  const initialDone = !!store.getActiveProfile().completedPieces[piece.id];
+
+  overlay.innerHTML = `
+    <div class="lesson-header" id="lesson-header-slot">
+      <button class="lesson-close-btn" id="lesson-close-btn" aria-label="Close lesson">✕</button>
+      <div class="lesson-progress-wrap">
+        <div class="progress-track">
+          <div class="progress-fill" id="lesson-progress-fill" style="width:16%;"></div>
+        </div>
+      </div>
+      <span id="lesson-progress-pct" style="font-size:13px;font-weight:900;color:var(--green-dark);">16%</span>
+    </div>
+
+    <div class="lesson-step-pills" id="lesson-steps-slot"></div>
+
+    <!-- PERSISTENT SEAMLESS MUSIC PLAYER DECK -->
+    <div class="lesson-mini-dock" id="lesson-music-dock">
+      <div class="music-deck" id="music-deck">
+        <div class="music-deck-top">
+          <div class="music-deck-info">
+            <div class="music-deck-thumb-wrap">
+              ${initialTrack.thumbnail_url ? `<img id="deck-thumb" src="${escapeHtml(initialTrack.thumbnail_url)}" alt="" class="sticky-listen-thumb" loading="lazy" />` : ''}
+              <div class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+            </div>
+            <div style="min-width:0;">
+              <div id="deck-title" style="font-family:var(--font-display);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${escapeHtml(piece.title)}
+              </div>
+              <div id="deck-sub" style="font-size:12px;font-weight:700;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${escapeHtml(piece.composer)} • ${escapeHtml(initialTrack.performer || era.name)}
+              </div>
+            </div>
+          </div>
+
+          <div class="sticky-listen-actions">
+            ${!initialTrack.audio_url ? `
+              <button class="quiet-pill-btn" id="deck-video-toggle" title="Show or hide YouTube video">
+                🎬 Video
+              </button>
+            ` : ''}
+            ${!settings.kidSafeMode && initialTrack.youtube_music_url ? `
+              <a
+                id="deck-ytmusic-link"
+                href="${escapeHtml(initialTrack.youtube_music_url)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-3d btn-ytmusic btn-sm"
+                style="padding:6px 10px;font-size:11.5px;"
+              >
+                ▶ YT Music
+              </a>
+            ` : ''}
+            <button
+              class="btn-3d ${initialDone ? 'btn-gold' : 'btn-outline'} btn-sm"
+              id="quick-mark-listened-btn"
+              style="padding:6px 10px;font-size:11.5px;"
+              ${initialDone ? 'disabled' : ''}
+            >
+              ${initialDone ? '★ Listened' : '✓ Check Off'}
+            </button>
+          </div>
+        </div>
+
+        <div class="music-deck-controls">
+          <button class="skip-btn" id="deck-back-15" aria-label="Rewind 15 seconds">↺ 15s</button>
+          <button class="play-circle-btn" id="deck-play-btn" aria-label="Play or pause music">▶</button>
+          <button class="skip-btn" id="deck-fwd-15" aria-label="Forward 15 seconds">15s ↻</button>
+          <div class="music-scrub-wrap">
+            <input type="range" min="0" max="100" value="0" step="1" class="music-scrub" id="deck-scrub" aria-label="Music playback position" />
+            <span class="music-time" id="deck-time">0:00 / ${escapeHtml(initialTrack.duration || '0:00')}</span>
+          </div>
+        </div>
+
+        <div id="deck-error" class="music-deck-error hidden"></div>
+
+        <!-- Mounted once — expands/collapses smoothly without reloading music! -->
+        <div class="yt-stage-drawer collapsed" id="lesson-yt-drawer">
+          <div id="lesson-yt-stage"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lesson-body" id="lesson-body-scroll"></div>
+
+    <div class="lesson-footer" id="lesson-footer-slot"></div>
+  `;
+
+  const deckEl = overlay.querySelector('#music-deck');
+  const deckPlayBtn = overlay.querySelector('#deck-play-btn');
+  const deckScrub = overlay.querySelector('#deck-scrub');
+  const deckTime = overlay.querySelector('#deck-time');
+  const deckError = overlay.querySelector('#deck-error');
+  const ytDrawer = overlay.querySelector('#lesson-yt-drawer');
+  const ytStage = overlay.querySelector('#lesson-yt-stage');
+  const videoToggleBtn = overlay.querySelector('#deck-video-toggle');
+  const quickCheckBtn = overlay.querySelector('#quick-mark-listened-btn');
+
+  function updateVideoDrawer() {
+    if (!ytDrawer) return;
+    const isNativeAudio = Boolean(tracks[state.trackIdx]?.audio_url);
+    const shouldShow = state.videoOpen && !isNativeAudio && state.stage < 3;
+    ytDrawer.classList.toggle('collapsed', !shouldShow);
+    if (videoToggleBtn) {
+      videoToggleBtn.textContent = shouldShow ? '🎬 Hide Video' : '🎬 Video';
+      videoToggleBtn.classList.toggle('done', shouldShow);
+    }
+  }
+
+  function mountTrack(idx, autoplay = false) {
+    state.trackIdx = idx;
+    const t = tracks[idx] || tracks[0];
+    const thumb = overlay.querySelector('#deck-thumb');
+    const sub = overlay.querySelector('#deck-sub');
+    const ytLink = overlay.querySelector('#deck-ytmusic-link');
+    if (thumb && t.thumbnail_url) thumb.src = t.thumbnail_url;
+    if (sub) sub.textContent = `${piece.composer} • ${t.performer || era.name}`;
+    if (ytLink && t.youtube_music_url) ytLink.href = t.youtube_music_url;
+    updateVideoDrawer();
+    musicPlayer.mount(t, ytStage, { autoplay });
+  }
+
+  // Subscribe to persistent music player ticks & state changes
+  const unsubMusic = musicPlayer.subscribe((ms) => {
+    if (deckEl) deckEl.classList.toggle('is-playing', ms.isPlaying);
+    if (deckPlayBtn) {
+      deckPlayBtn.textContent = ms.isBuffering ? '⋯' : ms.isPlaying ? '⏸' : '▶';
+    }
+    if (deckScrub && ms.duration > 0) {
+      deckScrub.max = String(Math.floor(ms.duration));
+      deckScrub.value = String(Math.floor(ms.currentTime));
+    }
+    if (deckTime) {
+      const durStr = ms.duration > 0 ? formatAudioTime(ms.duration) : (tracks[state.trackIdx]?.duration || '0:00');
+      deckTime.textContent = `${formatAudioTime(ms.currentTime)} / ${durStr}`;
+    }
+    if (deckError) {
+      if (ms.error) {
+        deckError.textContent = ms.error;
+        deckError.classList.remove('hidden');
+      } else {
+        deckError.classList.add('hidden');
+      }
+    }
+  });
+
+  // Subscribe to Concert Narrator (MP3) ticks & state changes
   const unsubTts = onTtsChange((_playing, snap) => {
     const btn = overlay.querySelector('[data-tts-toggle]');
     const seek = overlay.querySelector('[data-narrator-seek]');
@@ -97,8 +265,8 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     const isThisTrack = snap.currentKey === expectedKey;
     if (btn) {
       btn.textContent = (isThisTrack && snap.isPlaying)
-        ? '⏸️ Pause Narrator'
-        : btn.dataset.idleLabel || '🎙️ Listen to Story';
+        ? '⏸️ Pause'
+        : btn.dataset.idleLabel || '🎙️ Play Story';
     }
     if (seek && isThisTrack && snap.duration > 0) {
       seek.max = String(snap.duration);
@@ -106,6 +274,44 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     }
     if (timeEl && isThisTrack && snap.duration > 0) {
       timeEl.textContent = `${formatAudioTime(snap.currentTime)} / ${formatAudioTime(snap.duration)}`;
+    }
+  });
+
+  // Persistent Deck button listeners
+  overlay.querySelector('#lesson-close-btn')?.addEventListener('click', () => {
+    playPop();
+    closeLesson();
+  });
+
+  deckPlayBtn?.addEventListener('click', () => {
+    musicPlayer.togglePlay();
+  });
+  overlay.querySelector('#deck-back-15')?.addEventListener('click', () => {
+    playPop();
+    musicPlayer.skip(-15);
+  });
+  overlay.querySelector('#deck-fwd-15')?.addEventListener('click', () => {
+    playPop();
+    musicPlayer.skip(15);
+  });
+  deckScrub?.addEventListener('input', (e) => {
+    musicPlayer.seek(Number(e.target.value));
+  });
+  videoToggleBtn?.addEventListener('click', () => {
+    playPop();
+    state.videoOpen = !state.videoOpen;
+    updateVideoDrawer();
+  });
+  quickCheckBtn?.addEventListener('click', () => {
+    const res = store.toggleListenedQuick(piece);
+    if (!res.alreadyDone) {
+      playCorrect();
+      launchConfetti(1400);
+      showToast(`★ Checked off! +${res.xp} XP & +${res.gems} 💎 (Take the quiz for bonus XP!)`, 'success');
+      quickCheckBtn.textContent = '★ Listened';
+      quickCheckBtn.className = 'btn-3d btn-gold btn-sm';
+      quickCheckBtn.disabled = true;
+      if (onComplete) onComplete();
     }
   });
 
@@ -120,7 +326,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       if (currentItem && idx < currentItem.q.options.length) {
         state.selectedOpt = idx;
         playPop();
-        render();
+        renderStage();
       }
     } else if (state.stage === 2 && e.key === 'Enter') {
       if (!state.checked && state.selectedOpt !== null) {
@@ -133,7 +339,10 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
   window.addEventListener('keydown', onKeyDown);
 
   activeCleanup = () => {
+    unsubMusic();
     unsubTts();
+    musicPlayer.setBeforePlayHook(null);
+    setNarratorBeforePlayHook(null);
     window.removeEventListener('keydown', onKeyDown);
   };
 
@@ -154,6 +363,14 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     return 100;
   }
 
+  function updateProgressBar() {
+    const pct = calcProgressPct();
+    const fill = overlay.querySelector('#lesson-progress-fill');
+    const lbl = overlay.querySelector('#lesson-progress-pct');
+    if (fill) fill.style.width = `${pct}%`;
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+
   function checkQuizAnswer() {
     const item = state.quizQueue[state.quizPos];
     if (!item || state.selectedOpt === null) return;
@@ -170,12 +387,11 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       playCorrect();
     } else {
       playTryAgain();
-      // Duolingo magic: re-queue missed question at the end for mastery!
       if (!item.isRetry) {
         state.quizQueue.push({ q: item.q, origIdx: item.origIdx, isRetry: true });
       }
     }
-    render();
+    renderStage();
   }
 
   function advanceQuiz() {
@@ -185,7 +401,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     state.quizPos += 1;
 
     if (state.quizPos >= state.quizQueue.length) {
-      // Finished! Award rewards!
+      musicPlayer.pause();
       const cluesChecked = store.getCheckedClues(piece.id);
       state.rewards = store.completePiece(piece, {
         cluesChecked,
@@ -197,7 +413,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       launchConfetti(2600);
       if (onComplete) onComplete();
     }
-    render();
+    renderStage();
   }
 
   function findNextPieceInGuide() {
@@ -207,30 +423,69 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     return null;
   }
 
-  function render() {
-    const profile = store.getActiveProfile();
-    const settings = store.getParentSettings();
-    const pct = calcProgressPct();
-    const navState = getNarratorState();
+  function goToStage(nextStage) {
+    if (nextStage !== state.stage) {
+      stopSpeaking();
+    }
+    state.stage = nextStage;
+    // Automatically expand Video drawer on Stage 1 (Listen), gently collapse on Story/Quiz
+    // while keeping the YouTube audio streaming completely uninterrupted!
+    if (nextStage === 1) {
+      state.videoOpen = true;
+    } else if (nextStage === 2 || nextStage === 3) {
+      state.videoOpen = false;
+    }
+    updateVideoDrawer();
+    renderStage();
+  }
 
-    const stepLabels = ['1. Story', '2. Listen', '3. Quiz', '4. Rewards'];
-    const stepPillsHtml = stepLabels.map((lbl, idx) => {
-      const cls = idx === state.stage ? 'active' : idx < state.stage ? 'done' : '';
-      return `<button class="lesson-step-pill ${cls}" ${idx < 3 && state.stage < 3 ? `data-jump-stage="${idx}"` : 'disabled'}>${lbl}</button>`;
-    }).join('');
+  function renderStage() {
+    const profile = store.getActiveProfile();
+    const navState = getNarratorState();
+    updateProgressBar();
+
+    // Hide music dock & step pills on final Celebration screen
+    const stepsSlot = overlay.querySelector('#lesson-steps-slot');
+    const musicDock = overlay.querySelector('#lesson-music-dock');
+    const bodySlot = overlay.querySelector('#lesson-body-scroll');
+    const footerSlot = overlay.querySelector('#lesson-footer-slot');
+
+    if (musicDock) musicDock.classList.toggle('hidden', state.stage >= 3);
+
+    if (stepsSlot) {
+      if (state.stage >= 3) {
+        stepsSlot.classList.add('hidden');
+      } else {
+        stepsSlot.classList.remove('hidden');
+        const stepLabels = ['1. Story', '2. Listen', '3. Quiz', '4. Rewards'];
+        stepsSlot.innerHTML = stepLabels.map((lbl, idx) => {
+          const cls = idx === state.stage ? 'active' : idx < state.stage ? 'done' : '';
+          return `<button class="lesson-step-pill ${cls}" ${idx < 3 ? `data-jump-stage="${idx}"` : 'disabled'}>${lbl}</button>`;
+        }).join('');
+        stepsSlot.querySelectorAll('[data-jump-stage]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            playPop();
+            goToStage(Number(btn.dataset.jumpStage));
+          });
+        });
+      }
+    }
 
     let bodyHtml = '';
     let footerClass = '';
     let footerHtml = '';
 
     // ------------------------------------------------------------------
-    // STAGE 0: STORY BITES + PRE-GENERATED AI CONCERT NARRATOR
+    // STAGE 0: STORY BITES + PRE-GENERATED CONCERT NARRATOR
     // ------------------------------------------------------------------
     if (state.stage === 0) {
       const currentBite = storyBites[state.biteIdx];
       const storyTrackKey = `piece-${piece.id}`;
       const isPlayingStory = navState.currentKey === storyTrackKey && navState.isPlaying;
       const textToRead = `${piece.title} by ${piece.composer}. ${piece.lecture}`;
+
+      overlay.dataset.ttsKey = storyTrackKey;
+      overlay.dataset.ttsText = textToRead;
 
       bodyHtml = `
         <div class="lesson-stage">
@@ -255,10 +510,9 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
               ${renderPip({ mood: 'happy', equipped: profile.equippedOutfits, size: 78 })}
             </div>
             <div class="speech-bubble rich-text">
-              <div style="font-size:12px;font-weight:900;text-transform:uppercase;color:var(--green-dark);margin-bottom:6px;">
-                ${state.showFullStory
-                  ? 'Pip\'s Concert-Lecture Story'
-                  : `Story Bite ${state.biteIdx + 1} of ${storyBites.length}`}
+              <div style="font-size:12px;font-weight:900;text-transform:uppercase;color:${meta.dark};margin-bottom:6px;">
+                ${meta.icon} ${escapeHtml(era.name)} (${escapeHtml(piece.year || '')}) •
+                ${state.showFullStory ? 'Full Concert Story' : `Story Bite ${state.biteIdx + 1} of ${storyBites.length}`}
               </div>
               ${renderMarkdown(state.showFullStory ? piece.lecture : currentBite)}
             </div>
@@ -280,25 +534,17 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
           ← Back
         </button>
         <button class="btn-3d btn-green" id="story-next-btn">
-          ${isLastBite ? '🎧 Press Play & Listen →' : 'Next Story Bite →'}
+          ${isLastBite ? '🎧 Listen & Spot Clues →' : 'Next Story Bite →'}
         </button>
       `;
-
-      // Store narration track key & fallback text
-      overlay.dataset.ttsKey = storyTrackKey;
-      overlay.dataset.ttsText = textToRead;
     }
 
     // ------------------------------------------------------------------
-    // STAGE 1: EMBEDDED YOUTUBE + INTERACTIVE "LISTEN FOR" CHECKLIST
+    // STAGE 1: ACTIVE LISTENING + EAR DETECTIVE CHECKLIST
     // ------------------------------------------------------------------
     else if (state.stage === 1) {
       const checkedClues = store.getCheckedClues(piece.id);
       const clues = piece.listen_for || [];
-      const online = navigator.onLine !== false;
-      const activeTrack = tracks[state.trackIdx] || tracks[0];
-      const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrack.youtube_id)}?rel=0&modestbranding=1`;
-
       const cluesTrackKey = `clues-${piece.id}`;
       const isPlayingClues = navState.currentKey === cluesTrackKey && navState.isPlaying;
       const cluesTextForTts = `Listen for these ${clues.length} clues in ${piece.title}. ` +
@@ -318,30 +564,10 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
             </div>
           ` : ''}
 
-          <div class="video-frame-wrap">
-            ${online ? `
-              <iframe
-                src="${embedUrl}"
-                title="${escapeHtml(activeTrack.video_title || piece.title)}"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen
-                referrerpolicy="strict-origin-when-cross-origin"
-              ></iframe>
-            ` : `
-              <div class="video-offline-card">
-                <div style="font-size:44px;margin-bottom:8px;">📡</div>
-                <h3 style="color:#fff;margin-bottom:6px;">You're Offline Right Now</h3>
-                <p style="font-size:14px;opacity:0.9;max-width:340px;">
-                  YouTube playback needs internet, but you can still read the concert story, explore the Listen For clues, and earn XP on the Ear Detective Quiz!
-                </p>
-              </div>
-            `}
-          </div>
-
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div>
               <h3 style="font-size:17px;">🔎 Ear Detective Clues <span id="clue-count-span" style="color:var(--text-muted);font-weight:700;font-size:14px;">(${checkedClues.length}/${clues.length})</span></h3>
-              <div style="font-size:13px;font-weight:700;color:var(--text-muted);">Tap each clue when you hear it in the music</div>
+              <div style="font-size:13px;font-weight:700;color:var(--text-muted);">Press ▶ above to play seamlessly while tapping each clue you hear</div>
             </div>
             <button class="btn-3d btn-blue btn-sm" data-tts-toggle data-idle-label="🎙️ Play Clues">
               ${isPlayingClues ? '⏸️ Pause' : '🎙️ Play Clues'}
@@ -374,7 +600,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     }
 
     // ------------------------------------------------------------------
-    // STAGE 2: EAR DETECTIVE QUIZ (DUOLINGO FEEDBACK & RETRY LOOP)
+    // STAGE 2: EAR DETECTIVE QUIZ (MUSIC CAN KEEP PLAYING SEAMLESSLY!)
     // ------------------------------------------------------------------
     else if (state.stage === 2) {
       const item = state.quizQueue[state.quizPos];
@@ -384,7 +610,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       bodyHtml = `
         <div class="lesson-stage">
           <div style="display:flex;align-items:center;gap:12px;">
-            ${renderPip({ mood: pipMood, equipped: profile.equippedOutfits, size: 68 })}
+            ${renderPip({ mood: pipMood, equipped: profile.equippedOutfits, size: 64 })}
             <div>
               <span class="quiz-tag">${item.isRetry ? '🔁 Try Again for Mastery' : escapeHtml(q.tag)}</span>
               <div style="font-size:13px;font-weight:800;color:var(--text-muted);">
@@ -419,7 +645,7 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
 
       if (!state.checked) {
         footerHtml = `
-          <button class="btn-3d btn-outline btn-sm" id="quiz-back-listen-btn">🎧 Replay Music</button>
+          <button class="btn-3d btn-outline btn-sm" id="quiz-back-listen-btn">← Clues</button>
           <button class="btn-3d btn-green" id="quiz-check-btn" ${state.selectedOpt === null ? 'disabled' : ''}>
             Check Answer
           </button>
@@ -514,206 +740,113 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
       `;
     }
 
-    const activeTrack = tracks[state.trackIdx] || tracks[0];
-    const isListened = !!profile.completedPieces[piece.id];
-    const stickyMiniBarHtml = state.stage <= 1 ? `
-      <div class="lesson-mini-dock">
-        <div class="sticky-listen-bar">
-          <div class="sticky-listen-info">
-            ${activeTrack.thumbnail_url ? `<img src="${escapeHtml(activeTrack.thumbnail_url)}" alt="" class="sticky-listen-thumb" loading="lazy" />` : ''}
-            <div style="min-width:0;">
-              <div style="font-family:var(--font-display);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                ${escapeHtml(piece.title)}
-              </div>
-              <div style="font-size:12px;font-weight:700;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                ${escapeHtml(piece.composer)} • ${escapeHtml(activeTrack.duration || '')}
-              </div>
-            </div>
-          </div>
-          <div class="sticky-listen-actions">
-            ${!settings.kidSafeMode && activeTrack.youtube_music_url ? `
-              <a
-                href="${escapeHtml(activeTrack.youtube_music_url)}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn-3d btn-ytmusic btn-sm"
-              >
-                ▶ YouTube Music
-              </a>
-            ` : ''}
-            <button
-              class="btn-3d ${isListened ? 'btn-gold' : 'btn-outline'} btn-sm"
-              id="quick-mark-listened-btn"
-              ${isListened ? 'disabled' : ''}
-            >
-              ${isListened ? '★ Listened' : '✓ Check Off'}
-            </button>
-          </div>
-        </div>
-      </div>
-    ` : '';
+    if (bodySlot) bodySlot.innerHTML = bodyHtml;
+    if (footerSlot) {
+      footerSlot.className = `lesson-footer ${footerClass}`;
+      footerSlot.innerHTML = `<div class="lesson-footer-inner">${footerHtml}</div>`;
+    }
 
-    overlay.innerHTML = `
-      <div class="lesson-header">
-        <button class="lesson-close-btn" id="lesson-close-btn" aria-label="Close lesson">✕</button>
-        <div class="lesson-progress-wrap">
-          <div class="progress-track">
-            <div class="progress-fill" style="width:${pct}%;"></div>
-          </div>
-        </div>
-        <span style="font-size:13px;font-weight:900;color:var(--green-dark);">${pct}%</span>
-      </div>
-
-      ${state.stage < 3 ? `<div class="lesson-step-pills">${stepPillsHtml}</div>` : ''}
-      ${stickyMiniBarHtml}
-
-      <div class="lesson-body" id="lesson-body-scroll">
-        ${bodyHtml}
-      </div>
-
-      <div class="lesson-footer ${footerClass}">
-        <div class="lesson-footer-inner">
-          ${footerHtml}
-        </div>
-      </div>
-    `;
-
-    // Wire events
-    overlay.querySelector('#quick-mark-listened-btn')?.addEventListener('click', () => {
-      const res = store.toggleListenedQuick(piece);
-      if (!res.alreadyDone) {
-        playCorrect();
-        launchConfetti(1400);
-        showToast(`⭐ Checked off! +${res.xp} XP & +${res.gems} 💎 (Take the quiz for bonus XP!)`, 'success');
-        if (onComplete) onComplete();
-        render();
-      }
-    });
-
-    overlay.querySelectorAll('[data-track-idx]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        playPop();
-        state.trackIdx = Number(btn.dataset.trackIdx);
-        render();
-      });
-    });
-
-    overlay.querySelector('#lesson-close-btn')?.addEventListener('click', () => {
-      playPop();
-      closeLesson();
-    });
-
-    overlay.querySelectorAll('[data-jump-stage]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        stopSpeaking();
-        playPop();
-        state.stage = Number(btn.dataset.jumpStage);
-        render();
-      });
-    });
-
-    overlay.querySelector('[data-tts-toggle]')?.addEventListener('click', () => {
+    // Wire stage-specific events (persistent deck events stay attached!)
+    bodySlot?.querySelector('[data-tts-toggle]')?.addEventListener('click', () => {
       toggleNarration(overlay.dataset.ttsKey || '', overlay.dataset.ttsText || '');
     });
-    overlay.querySelector('[data-narrator-seek]')?.addEventListener('input', (e) => {
+    bodySlot?.querySelector('[data-narrator-seek]')?.addEventListener('input', (e) => {
       seekNarration(Number(e.target.value));
     });
 
-    // Stage 0 events (keep continuous story narration playing smoothly as kids flip story bites!)
-    overlay.querySelector('#toggle-full-story-btn')?.addEventListener('click', () => {
+    // Stage 0
+    bodySlot?.querySelector('#toggle-full-story-btn')?.addEventListener('click', () => {
       playPop();
       state.showFullStory = !state.showFullStory;
-      render();
+      renderStage();
     });
-    overlay.querySelectorAll('[data-bite-dot]').forEach((dot) => {
+    bodySlot?.querySelectorAll('[data-bite-dot]').forEach((dot) => {
       dot.addEventListener('click', () => {
         playPop();
         state.biteIdx = Number(dot.dataset.biteDot);
-        render();
+        renderStage();
       });
     });
-    overlay.querySelector('#story-prev-btn')?.addEventListener('click', () => {
+    footerSlot?.querySelector('#story-prev-btn')?.addEventListener('click', () => {
       playPop();
       state.biteIdx = Math.max(0, state.biteIdx - 1);
-      render();
+      renderStage();
     });
-    overlay.querySelector('#story-next-btn')?.addEventListener('click', () => {
+    footerSlot?.querySelector('#story-next-btn')?.addEventListener('click', () => {
       playPop();
       if (!state.showFullStory && state.biteIdx < storyBites.length - 1) {
         state.biteIdx += 1;
+        renderStage();
       } else {
-        stopSpeaking();
-        state.stage = 1;
+        goToStage(1);
       }
-      render();
     });
 
-    // Stage 1 events
-    overlay.querySelectorAll('[data-clue-idx]').forEach((card) => {
+    // Stage 1
+    bodySlot?.querySelectorAll('[data-track-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playPop();
+        const nextIdx = Number(btn.dataset.trackIdx);
+        if (nextIdx !== state.trackIdx) {
+          mountTrack(nextIdx, true);
+          renderStage();
+        }
+      });
+    });
+
+    bodySlot?.querySelectorAll('[data-clue-idx]').forEach((card) => {
       card.addEventListener('click', () => {
         const idx = Number(card.dataset.clueIdx);
         const res = store.toggleClue(piece.id, idx);
-        if (res.checked) {
-          playClueDing(idx);
-        } else {
-          playPop();
-        }
-        // Update only the clue card UI & progress bar without reloading YouTube iframe!
+        if (res.checked) playClueDing(idx);
+        else playPop();
+
         card.classList.toggle('checked', res.checked);
         card.setAttribute('aria-pressed', String(res.checked));
         const checkBox = card.querySelector('.clue-check');
         if (checkBox) checkBox.textContent = res.checked ? '✓' : String(idx + 1);
         const totalClues = (piece.listen_for || []).length;
         const nowCount = store.getCheckedClues(piece.id).length;
-        const badge = overlay.querySelector('#clue-count-span');
+        const badge = bodySlot.querySelector('#clue-count-span');
         if (badge) badge.textContent = `(${nowCount}/${totalClues})`;
-        const fill = overlay.querySelector('.lesson-header .progress-fill');
-        const pctLabel = overlay.querySelector('.lesson-header span');
-        const newPct = calcProgressPct();
-        if (fill) fill.style.width = `${newPct}%`;
-        if (pctLabel) pctLabel.textContent = `${newPct}%`;
+        updateProgressBar();
       });
     });
 
-    overlay.querySelector('#listen-back-btn')?.addEventListener('click', () => {
-      stopSpeaking();
+    footerSlot?.querySelector('#listen-back-btn')?.addEventListener('click', () => {
       playPop();
-      state.stage = 0;
-      render();
+      goToStage(0);
     });
-    overlay.querySelector('#listen-next-btn')?.addEventListener('click', () => {
-      stopSpeaking();
+    footerSlot?.querySelector('#listen-next-btn')?.addEventListener('click', () => {
       playPop();
-      state.stage = 2;
-      render();
+      goToStage(2);
     });
 
-    // Stage 2 events
-    overlay.querySelectorAll('[data-quiz-opt]').forEach((optBtn) => {
+    // Stage 2
+    bodySlot?.querySelectorAll('[data-quiz-opt]').forEach((optBtn) => {
       optBtn.addEventListener('click', () => {
         playPop();
         state.selectedOpt = Number(optBtn.dataset.quizOpt);
-        render();
+        renderStage();
       });
     });
-    overlay.querySelector('#quiz-back-listen-btn')?.addEventListener('click', () => {
+    footerSlot?.querySelector('#quiz-back-listen-btn')?.addEventListener('click', () => {
       playPop();
-      state.stage = 1;
-      render();
+      goToStage(1);
     });
-    overlay.querySelector('#quiz-check-btn')?.addEventListener('click', checkQuizAnswer);
-    overlay.querySelector('#quiz-continue-btn')?.addEventListener('click', advanceQuiz);
+    footerSlot?.querySelector('#quiz-check-btn')?.addEventListener('click', checkQuizAnswer);
+    footerSlot?.querySelector('#quiz-continue-btn')?.addEventListener('click', advanceQuiz);
 
-    // Stage 3 events
-    overlay.querySelector('#celebrate-path-btn')?.addEventListener('click', () => {
+    // Stage 3
+    footerSlot?.querySelector('#celebrate-path-btn')?.addEventListener('click', () => {
       playPop();
       closeLesson();
     });
-    overlay.querySelector('#celebrate-path-btn-2')?.addEventListener('click', () => {
+    footerSlot?.querySelector('#celebrate-path-btn-2')?.addEventListener('click', () => {
       playPop();
       closeLesson();
     });
-    overlay.querySelector('#celebrate-next-btn')?.addEventListener('click', () => {
+    footerSlot?.querySelector('#celebrate-next-btn')?.addEventListener('click', () => {
       playPop();
       const next = findNextPieceInGuide();
       if (next && onOpenNext) {
@@ -724,7 +857,9 @@ export function openPieceLesson(piece, era, guide, { onComplete, onOpenNext }) {
     });
   }
 
-  render();
+  // Mount track once into the persistent deck, then render initial stage
+  mountTrack(0, false);
+  renderStage();
 }
 
 /**

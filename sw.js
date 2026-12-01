@@ -1,4 +1,4 @@
-const CACHE_NAME = 'music-quest-v9';
+const CACHE_NAME = 'music-quest-v11';
 
 const APP_SHELL = [
   './',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './js/firebase-config.js',
   './js/cloud-sync.js',
   './js/eras-meta.js',
+  './js/music-player.js',
   './js/utils.js',
   './js/audio.js',
   './js/tts.js',
